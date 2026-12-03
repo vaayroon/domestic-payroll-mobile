@@ -1,0 +1,13 @@
+# Changelog
+
+## [1.0.0](https://github.com/vaayroon/domestic-payroll-mobile/compare/v1.0.0...v1.0.0) (2026-12-03)
+
+
+### Features
+
+* **release:** zero-cost signed APK release pipeline ([#36](https://github.com/vaayroon/domestic-payroll-mobile/issues/36)) ([10d3b3f](https://github.com/vaayroon/domestic-payroll-mobile/commit/10d3b3fc73eab6f726721b3952b577f907cc5921))
+
+
+### Bug Fixes
+
+* **ci:** read the APK certificate digest from v2+ signer output ([#39](https://github.com/vaayroon/domestic-payroll-mobile/issues/39)) ([6570cb2](https://github.com/vaayroon/domestic-payroll-mobile/commit/6570cb2f87c9e3734b3c5ad34ce17a46386fdedf))
