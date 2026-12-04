@@ -1,7 +1,7 @@
 {
   "name": "homeslip",
   "main": "expo-router/entry",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "license": "GPL-3.0-or-later",
   "dependencies": {
     "@cantoo/pdf-lib": "2.11.1",
