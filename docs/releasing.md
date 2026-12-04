@@ -107,11 +107,10 @@ apksigner verify --print-certs homeslip-<version>-arm64-v8a.apk
 A dry run never creates or edits a Release and never creates an attestation. The workflow must
 exist on the default branch to be dispatchable.
 
-## First release (1.0.0) cleanup
+## Version history setup
 
-`release-please-config.json` pins the first version with `release-as: "1.0.0"` and ignores earlier
-history with `bootstrap-sha`. After `v1.0.0` ships, remove both keys in a `chore` commit so
-later versions follow the commit history again.
+The first release was pinned to `1.0.0` with `release-as` and `bootstrap-sha`. Both keys were
+removed after `v1.0.0`, so every later version follows the conventional commits on `main`.
 
 ## Verify a published release
 
@@ -128,8 +127,10 @@ releases.
 1. Delete the GitHub Release and its tag (`git push --delete origin v<version>`).
 2. Reset `.release-please-manifest.json` to the previous version and revert the version bump in
    `package.json` and `CHANGELOG.md`.
-3. Fix forward and release again. If only the build failed, re-run the failed jobs of the
-   workflow run: the Release already exists and the APK is uploaded to it by tag.
+3. Fix forward and release again. If only the build failed for a transient reason, re-run the
+   failed jobs of the workflow run: the Release already exists and the APK is uploaded to it by
+   tag. A re-run uses the workflow files of the original commit, so a bug in the workflows
+   themselves needs a `fix(ci):` commit and a new patch release instead.
 
 ## Limitations
 
