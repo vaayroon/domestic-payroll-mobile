@@ -30,6 +30,20 @@ describe('release configuration', () => {
     );
   });
 
+  // Environment secrets resolve to an empty string in a reusable workflow unless
+  // the caller passes them, even when the called job sets `environment`.
+  it('passes every secret the APK build reads from the release workflow', () => {
+    const read = (file: string) => readFileSync(join(root, '.github/workflows', file), 'utf8');
+    const build = read('build-apk.yml');
+    const release = read('release-please.yml');
+    const used = [...new Set([...build.matchAll(/secrets\.([A-Z0-9_]+)/g)].map((m) => m[1]))];
+    expect(used.length).toBeGreaterThan(0);
+    for (const name of used) {
+      expect(release).toContain(`${name}: \${{ secrets.${name} }}`);
+      expect(build).toMatch(new RegExp(`\\n {6}${name}:\\n {8}required: true\\n`));
+    }
+  });
+
   it('has no machine-specific *-local EAS build profile', () => {
     const eas = readJson('eas.json');
     expect(isRecord(eas) && isRecord(eas.build)).toBe(true);

@@ -15,6 +15,17 @@ on:
         description: Attest the APK and upload it to the release
         type: boolean
         required: true
+    # The caller must pass these by name: environment secrets resolve to an empty
+    # string in a reusable workflow otherwise, even though this job sets `environment`.
+    secrets:
+      ANDROID_KEYSTORE_BASE64:
+        required: true
+      ANDROID_KEYSTORE_PASSWORD:
+        required: true
+      ANDROID_KEY_ALIAS:
+        required: true
+      ANDROID_KEY_PASSWORD:
+        required: true
   # Dry run: builds the dispatched commit (the release environment only allows main)
   # and never publishes. There is no ref input, so no other code runs with the secrets.
   workflow_dispatch:
