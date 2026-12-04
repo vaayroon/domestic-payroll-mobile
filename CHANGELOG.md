@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.1](https://github.com/vaayroon/domestic-payroll-mobile/compare/v1.0.0...v1.0.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* **ci:** pass the signing secrets to the reusable APK build ([#40](https://github.com/vaayroon/domestic-payroll-mobile/issues/40)) ([746d981](https://github.com/vaayroon/domestic-payroll-mobile/commit/746d9812d92d9507f86dfea691af008204672bd4))
+
 ## [1.0.0](https://github.com/vaayroon/domestic-payroll-mobile/compare/v1.0.0...v1.0.0) (2026-12-03)
 
 
