@@ -147,4 +147,6 @@ pnpm test               # unit tests (payroll math has priority coverage)
 - Keep persona/voice out of code artifacts: identifiers, comments, UI copy, and docs are in English
   (UI legal copy in Spanish where the domain requires it). No slang, no emphasis styling in code.
 - Prefer pure functions + dependency injection so payroll logic is unit-testable without a device.
-- This is an SDD (Spec-Driven Development) project — substantial changes go through the SDD flow.
+- Substantial changes follow ODD (Organic Driven Development): a feature document in
+  `odd/tasks/<feature>.md` with specs, tasks and a log, work-unit commits on a feature branch, and
+  RDD review (`gentle-ai review`) for high-risk commits. The former SDD flow is retired.
