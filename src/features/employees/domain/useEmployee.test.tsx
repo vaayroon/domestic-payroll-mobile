@@ -12,6 +12,7 @@ import type { Employee, EmployeeRepository, EmployerRepository, PayrollRunReposi
 
 import { useEmployee, type UseEmployeeResult } from './useEmployee';
 import { makeEmployee } from '../testing/fixtures';
+import { InMemorySalaryPeriodRepository } from '@/core/testing/fakes';
 
 function notImplemented(method: string): () => never {
   return () => {
@@ -49,6 +50,7 @@ async function renderUseEmployee(id: string, employeeRepository: EmployeeReposit
   const repositories: Repositories = {
     employers: fakeEmployerRepository,
     employees: employeeRepository,
+    salaryPeriods: new InMemorySalaryPeriodRepository(),
     payrollRuns: fakePayrollRunRepository,
     settings: fakeSettingsRepository,
   };

@@ -22,6 +22,7 @@ import type {
 import { i18n } from './i18n';
 import { CurrentEmployerProvider, useCurrentEmployerId } from './CurrentEmployerProvider';
 import { RepositoryProvider, type Repositories } from './RepositoryProvider';
+import { InMemorySalaryPeriodRepository } from './testing/fakes';
 
 function notImplemented(method: string): () => never {
   return () => {
@@ -106,6 +107,7 @@ async function renderWithEmployers(employers: Employer[]): Promise<{
   const repositories: Repositories = {
     employers: repository,
     employees: fakeEmployeeRepository,
+    salaryPeriods: new InMemorySalaryPeriodRepository(),
     payrollRuns: fakePayrollRunRepository,
     settings: fakeSettingsRepository,
   };
@@ -164,6 +166,7 @@ describe('CurrentEmployerProvider', () => {
       return {
         employers,
         employees: fakeEmployeeRepository,
+        salaryPeriods: new InMemorySalaryPeriodRepository(),
         payrollRuns: fakePayrollRunRepository,
         settings: fakeSettingsRepository,
       };

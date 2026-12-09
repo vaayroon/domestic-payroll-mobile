@@ -15,6 +15,7 @@ import { cents } from '@/types/money';
 
 import { usePayrollRunHistory, type UsePayrollRunHistoryResult } from './usePayrollRunHistory';
 import { InMemoryPayrollRunRepository } from '../testing/fakes';
+import { InMemorySalaryPeriodRepository } from '@/core/testing/fakes';
 
 // Obviously-fake placeholder identifiers/amounts only (CLAUDE.md §6).
 const EMPLOYEE_ID = 'employee-fake-1';
@@ -79,6 +80,7 @@ async function renderUsePayrollRunHistory(payrollRunRepository: InMemoryPayrollR
   const repositories: Repositories = {
     employers: fakeEmployerRepository,
     employees: fakeEmployeeRepository,
+    salaryPeriods: new InMemorySalaryPeriodRepository(),
     payrollRuns: payrollRunRepository,
     settings: fakeSettingsRepository,
   };

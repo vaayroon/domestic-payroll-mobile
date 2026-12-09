@@ -13,11 +13,18 @@
 
 import { createContext, useContext, type ReactNode } from 'react';
 
-import type { EmployeeRepository, EmployerRepository, PayrollRunRepository, SettingsRepository } from '@/types';
+import type {
+  EmployeeRepository,
+  EmployerRepository,
+  PayrollRunRepository,
+  SalaryPeriodRepository,
+  SettingsRepository,
+} from '@/types';
 
 export interface Repositories {
   readonly employers: EmployerRepository;
   readonly employees: EmployeeRepository;
+  readonly salaryPeriods: SalaryPeriodRepository;
   readonly payrollRuns: PayrollRunRepository;
   readonly settings: SettingsRepository;
 }
@@ -48,6 +55,10 @@ export function useEmployerRepository(): EmployerRepository {
 
 export function useEmployeeRepository(): EmployeeRepository {
   return useRepositories().employees;
+}
+
+export function useSalaryPeriodRepository(): SalaryPeriodRepository {
+  return useRepositories().salaryPeriods;
 }
 
 export function usePayrollRunRepository(): PayrollRunRepository {

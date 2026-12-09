@@ -17,7 +17,9 @@ import type {
   NewEmployee,
   NewEmployer,
   NewPayrollRun,
+  NewSalaryPeriod,
   PayrollRun,
+  SalaryPeriod,
 } from '@/types/domain';
 
 import type {
@@ -28,6 +30,8 @@ import type {
   EmployerRow,
   PayrollRunInsertRow,
   PayrollRunRow,
+  SalaryPeriodInsertRow,
+  SalaryPeriodRow,
 } from './schema';
 
 /**
@@ -147,6 +151,34 @@ export function employeeInsertFromNew(input: NewEmployee, id: string): EmployeeI
     receiptPasswordOverride: input.receiptPasswordOverride ?? null,
     // Absent means "inherit the general setting" (null), never a format.
     receiptFileNameFormat: input.receiptFileNameFormat ?? null,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// SalaryPeriod
+// ---------------------------------------------------------------------------
+
+export function salaryPeriodRowToDomain(row: SalaryPeriodRow): SalaryPeriod {
+  return {
+    id: row.id,
+    employeeId: row.employeeId,
+    effectiveFrom: row.effectiveFrom,
+    baseGrossCents: cents(row.baseGrossCents),
+    jornada: row.jornada,
+    weeklyMinutes: row.weeklyMinutes,
+    createdAt: row.createdAt,
+  };
+}
+
+export function salaryPeriodInsertFromNew(input: NewSalaryPeriod, id: string, createdAt: number): SalaryPeriodInsertRow {
+  return {
+    id,
+    employeeId: input.employeeId,
+    effectiveFrom: input.effectiveFrom,
+    baseGrossCents: unbrand(input.baseGrossCents),
+    jornada: input.jornada ?? null,
+    weeklyMinutes: input.weeklyMinutes ?? null,
+    createdAt,
   };
 }
 

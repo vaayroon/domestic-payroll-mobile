@@ -14,6 +14,7 @@ import { InMemoryEmployeeRepository, InMemoryEmployerRepository } from '@/featur
 import type { Employer, PayrollRunRepository, SettingsRepository } from '@/types';
 
 import { useEmployerForm, type UseEmployerFormResult } from './useEmployerForm';
+import { InMemorySalaryPeriodRepository } from '@/core/testing/fakes';
 
 // Obviously-fake placeholder identifiers/names only (CLAUDE.md §6).
 const FAKE_EMPLOYER: Employer = {
@@ -54,6 +55,7 @@ async function renderUseEmployerForm(employerRepository: InMemoryEmployerReposit
   const repositories: Repositories = {
     employers: employerRepository,
     employees: new InMemoryEmployeeRepository([]),
+    salaryPeriods: new InMemorySalaryPeriodRepository(),
     payrollRuns: fakePayrollRunRepository,
     settings: fakeSettingsRepository,
   };

@@ -40,3 +40,18 @@ export function resolvePendingMigrations(
 export function targetUserVersion(journal: readonly MigrationJournalEntry[]): number {
   return journal.reduce((max, entry) => Math.max(max, entry.idx + 1), 0);
 }
+
+const STATEMENT_BREAKPOINT = '--> statement-breakpoint';
+
+/**
+ * Splits one migration's SQL into the statements the runner executes, on
+ * drizzle-kit's `--> statement-breakpoint` marker, dropping empty chunks. A
+ * chunk may hold several statements (a `CREATE TRIGGER ... BEGIN ...; END;`
+ * body, for instance); the runner hands each chunk to one `execAsync` call.
+ */
+export function splitMigrationStatements(sql: string): string[] {
+  return sql
+    .split(STATEMENT_BREAKPOINT)
+    .map((statement) => statement.trim())
+    .filter((statement) => statement.length > 0);
+}

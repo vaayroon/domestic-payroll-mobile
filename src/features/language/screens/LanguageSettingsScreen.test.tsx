@@ -35,6 +35,11 @@ function repositories(settings: SettingsRepository): Repositories {
       update: notImplemented('update'),
       remove: notImplemented('remove'),
     },
+    salaryPeriods: {
+      listByEmployee: notImplemented('listByEmployee'),
+      create: notImplemented('create'),
+      remove: notImplemented('remove'),
+    },
     payrollRuns: {
       listByEmployee: notImplemented('listByEmployee'),
       getByPeriod: notImplemented('getByPeriod'),

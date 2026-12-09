@@ -31,6 +31,7 @@ import { cents } from '@/types/money';
 
 import { InMemoryPayrollRunRepository } from '../testing/fakes';
 import { ReceiptViewerScreen, type ReceiptViewerScreenProps } from './ReceiptViewerScreen';
+import { InMemorySalaryPeriodRepository } from '@/core/testing/fakes';
 
 // Obviously-fake placeholder identifiers/names/amounts only (CLAUDE.md §6).
 const FAKE_EMPLOYEE: Employee = makeEmployee({
@@ -97,6 +98,7 @@ async function renderScreen(
   const repositories: Repositories = {
     employers: new InMemoryEmployerRepository([]),
     employees,
+    salaryPeriods: new InMemorySalaryPeriodRepository(),
     payrollRuns: new InMemoryPayrollRunRepository(runs),
     settings: fakeSettingsRepository,
   };

@@ -13,6 +13,7 @@ import m0008 from './0008_woozy_skaar.sql';
 import m0009 from './0009_whole_scarlet_spider.sql';
 import m0010 from './0010_jittery_tomas.sql';
 import m0011 from './0011_add_receipt_file_name_format.sql';
+import m0012 from './0012_add_salary_periods.sql';
 
   export default {
     journal,
@@ -28,7 +29,8 @@ m0007,
 m0008,
 m0009,
 m0010,
-m0011
+m0011,
+m0012
     }
   }
   

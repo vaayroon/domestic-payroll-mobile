@@ -26,6 +26,7 @@ import {
   EmployeeRepositoryDrizzle,
   EmployerRepositoryDrizzle,
   PayrollRunRepositoryDrizzle,
+  SalaryPeriodRepositoryDrizzle,
   runMigrations,
   SettingsRepositoryDrizzle,
 } from '@/services/db';
@@ -60,6 +61,7 @@ function DatabaseRepositories({ children }: { children: ReactNode }) {
     return {
       employers: new EmployerRepositoryDrizzle(db, randomUUID, Date.now),
       employees: new EmployeeRepositoryDrizzle(db, randomUUID),
+      salaryPeriods: new SalaryPeriodRepositoryDrizzle(db, randomUUID, Date.now),
       payrollRuns: new PayrollRunRepositoryDrizzle(db, randomUUID, Date.now),
       settings: new SettingsRepositoryDrizzle(db),
     };

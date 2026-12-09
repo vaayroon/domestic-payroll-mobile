@@ -22,6 +22,7 @@ import { FakeNotificationScheduler } from '@/services/notify/testing/fakes';
 import type { EmployeeRepository, EmployerRepository, PayrollRunRepository, SettingsRepository } from '@/types';
 
 import { ReminderProvider } from './ReminderProvider';
+import { InMemorySalaryPeriodRepository } from './testing/fakes';
 
 const mockRouterPush = jest.fn();
 jest.mock('expo-router', () => ({
@@ -81,6 +82,7 @@ async function renderProvider(
   const repositories: Repositories = {
     employers: fakeEmployerRepository,
     employees: fakeEmployeeRepository,
+    salaryPeriods: new InMemorySalaryPeriodRepository(),
     payrollRuns: fakePayrollRunRepository,
     settings: settingsRepository,
   };

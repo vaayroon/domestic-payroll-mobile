@@ -16,7 +16,7 @@ import {
   RepositoryProvider,
   type Repositories,
 } from '@/core';
-import { InMemorySettingsRepository } from '@/core/testing/fakes';
+import { InMemorySettingsRepository, InMemorySalaryPeriodRepository } from '@/core/testing/fakes';
 import {
   InMemoryEmployeeRepository,
   InMemoryEmployerRepository,
@@ -129,6 +129,7 @@ async function renderScreen(employee: Employee = FAKE_EMPLOYEE): Promise<Harness
   const repositories: Repositories = {
     employers: new InMemoryEmployerRepository([FAKE_EMPLOYER]),
     employees: new InMemoryEmployeeRepository([employee]),
+    salaryPeriods: new InMemorySalaryPeriodRepository(),
     payrollRuns: new InMemoryPayrollRunRepository([RUN_A, RUN_B]),
     settings: new InMemorySettingsRepository(),
   };

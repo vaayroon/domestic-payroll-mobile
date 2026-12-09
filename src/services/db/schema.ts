@@ -61,6 +61,34 @@ export const employees = sqliteTable(
   (table) => [index('employees_employer_id_idx').on(table.employerId)],
 );
 
+/**
+ * Salary history: one row per salary in force from an effective date. The
+ * row with `effective_from` NULL is the employee's initial salary (in force
+ * since the start of the employment); every later change carries its date.
+ *
+ * `employees.base_gross_cents` is kept as a read-only MIRROR of the latest
+ * period. Triggers written by hand in migration 0012 maintain it and create
+ * the initial period on every employee insert, so the invariant holds per
+ * statement without an application transaction. See that migration's SQL.
+ */
+export const salaryPeriods = sqliteTable(
+  'salary_periods',
+  {
+    id: text('id').primaryKey(),
+    employeeId: text('employee_id')
+      .notNull()
+      .references(() => employees.id, { onDelete: 'cascade' }),
+    // ISO 'YYYY-MM-DD'. NULL only on the initial period.
+    effectiveFrom: text('effective_from'),
+    baseGrossCents: integer('base_gross_cents').notNull(),
+    // Optional working-time record. Informational only: no payroll figure reads it.
+    jornada: text('jornada', { enum: ['COMPLETA', 'PARCIAL'] }),
+    weeklyMinutes: integer('weekly_minutes'),
+    createdAt: integer('created_at').notNull(),
+  },
+  (table) => [unique('salary_periods_employee_effective_unique').on(table.employeeId, table.effectiveFrom)],
+);
+
 /** One computed payroll run for one employee in one calendar month. */
 export const payrollRuns = sqliteTable(
   'payroll_runs',
@@ -115,3 +143,5 @@ export type EmployeeInsertRow = typeof employees.$inferInsert;
 export type PayrollRunRow = typeof payrollRuns.$inferSelect;
 export type PayrollRunInsertRow = typeof payrollRuns.$inferInsert;
 export type AppSettingRow = typeof appSettings.$inferSelect;
+export type SalaryPeriodRow = typeof salaryPeriods.$inferSelect;
+export type SalaryPeriodInsertRow = typeof salaryPeriods.$inferInsert;

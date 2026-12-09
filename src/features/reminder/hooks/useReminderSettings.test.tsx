@@ -17,6 +17,7 @@ import type { AppSetting, EmployeeRepository, EmployerRepository, PayrollRunRepo
 import { DEFAULT_REMINDER_PREFERENCES } from '../domain/preferences';
 
 import { useReminderSettings, type UseReminderSettingsResult } from './useReminderSettings';
+import { InMemorySalaryPeriodRepository } from '@/core/testing/fakes';
 
 function notImplemented(method: string): () => never {
   return () => {
@@ -74,6 +75,7 @@ async function renderUseReminderSettings(
   const repositories: Repositories = {
     employers: fakeEmployerRepository,
     employees: fakeEmployeeRepository,
+    salaryPeriods: new InMemorySalaryPeriodRepository(),
     payrollRuns: fakePayrollRunRepository,
     settings,
   };

@@ -6,7 +6,7 @@
 
 import { act, create } from 'react-test-renderer';
 
-import { InMemorySettingsRepository } from '@/core/testing/fakes';
+import { InMemorySettingsRepository, InMemorySalaryPeriodRepository } from '@/core/testing/fakes';
 import { SYNTHETIC_SIGNATURE_PNG_BASE64 } from '@/core/testing/fixtures';
 import { RepositoryProvider, type Repositories } from '@/core/RepositoryProvider';
 import { EMPLOYER_SIGNATURE_KEY, serializeEmployerSignature } from '@/core/employerSignature';
@@ -53,6 +53,7 @@ async function renderUseEmployerSignature(settings: SettingsRepository) {
   const repositories: Repositories = {
     employers: fakeEmployerRepository,
     employees: fakeEmployeeRepository,
+    salaryPeriods: new InMemorySalaryPeriodRepository(),
     payrollRuns: fakePayrollRunRepository,
     settings,
   };

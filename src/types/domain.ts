@@ -80,6 +80,10 @@ export interface Employee {
   readonly name: string;
   readonly nif: string | null;
   readonly naf: string | null;
+  /**
+   * The salary of the LATEST salary period, mirrored here by the persistence
+   * layer. Payroll math reads the periods (`SalaryPeriod`), not this field.
+   */
   readonly baseGrossCents: Cents;
   readonly active: boolean;
   readonly altaDate: string | null;
@@ -132,6 +136,40 @@ export interface NewEmployee {
   readonly receiptPasswordOverride?: string | null;
   /** Defaults to `null` (inherit the general setting) when omitted. */
   readonly receiptFileNameFormat?: EmployeeReceiptFileNameFormat | null;
+}
+
+/** Working-time type recorded with a salary period. Informational: no payroll figure reads it. */
+export type Jornada = 'COMPLETA' | 'PARCIAL';
+
+/**
+ * One salary in force for an employee from `effectiveFrom` until the day before
+ * the next period's `effectiveFrom`. The history is kept: a change adds a
+ * period, it never rewrites an earlier one.
+ *
+ * Exactly one period per employee has `effectiveFrom: null`: the initial
+ * salary, in force since the start of the employment. `Employee.baseGrossCents`
+ * mirrors the LATEST period and is maintained by the persistence layer.
+ */
+export interface SalaryPeriod {
+  readonly id: string;
+  readonly employeeId: string;
+  /** ISO `'YYYY-MM-DD'`, or `null` on the initial period. */
+  readonly effectiveFrom: string | null;
+  readonly baseGrossCents: Cents;
+  readonly jornada: Jornada | null;
+  /** Weekly working time in minutes (20 h = 1200), when recorded. */
+  readonly weeklyMinutes: number | null;
+  readonly createdAt: number;
+}
+
+/** Fields required to record a salary change. The initial period is created with the employee, never through this. */
+export interface NewSalaryPeriod {
+  readonly employeeId: string;
+  /** ISO `'YYYY-MM-DD'`; required, since only the initial period has no date. */
+  readonly effectiveFrom: string;
+  readonly baseGrossCents: Cents;
+  readonly jornada?: Jornada | null;
+  readonly weeklyMinutes?: number | null;
 }
 
 /** One computed payroll run for one employee in one calendar month (CLAUDE.md §5). */
