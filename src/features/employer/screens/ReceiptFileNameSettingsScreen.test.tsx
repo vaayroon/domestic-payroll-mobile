@@ -15,7 +15,7 @@ import {
   RepositoryProvider,
   type Repositories,
 } from '@/core';
-import { InMemorySettingsRepository } from '@/core/testing/fakes';
+import { InMemorySettingsRepository, InMemorySalaryPeriodRepository } from '@/core/testing/fakes';
 import type {
   EmployeeRepository,
   EmployerRepository,
@@ -70,6 +70,7 @@ async function renderScreen(settings: SettingsRepository): Promise<ReactTestRend
   const repositories: Repositories = {
     employers: fakeEmployerRepository,
     employees: fakeEmployeeRepository,
+    salaryPeriods: new InMemorySalaryPeriodRepository(),
     payrollRuns: fakePayrollRunRepository,
     settings,
   };
@@ -176,6 +177,7 @@ describe('ReceiptFileNameSettingsScreen', () => {
             repositories={{
               employers: fakeEmployerRepository,
               employees: fakeEmployeeRepository,
+              salaryPeriods: new InMemorySalaryPeriodRepository(),
               payrollRuns: fakePayrollRunRepository,
               settings: pending,
             }}

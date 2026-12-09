@@ -12,16 +12,17 @@
  * `year_not_loaded` discriminated union lives at the boundary, never inside
  * the pure math).
  *
- * Rounding discipline (money.ts §4, design ADR-3): every rate component
- * (contingencias comunes, desempleo, MEI) is summed as an exact integer
- * per-10000 rate BEFORE the single `multiplyByRatio` call that produces the
- * cuota. This guarantees ONE rounding point per cuota, avoiding the ±1 cent
- * drift that per-component round-then-sum can introduce.
- *
- * The employer side (`computeEmployerSs`) follows a DIFFERENT discipline on
- * purpose, because it has a different job: its figures are printed row by row
- * and must each be reproducible from the row beside them. See
- * `computeEmployerSs` for the algorithm and the two excluded alternatives.
+ * Rounding discipline (money.ts §4, design ADR-3, revised): each worker row
+ * (contingencias comunes, desempleo, MEI) is ONE `multiplyByRatio` of
+ * `base x rate x days / 30`, and the worker cuota is the exact sum of those
+ * already-rounded rows. This is what the TGSS does: an official Import@ss
+ * liquidation at base 785,00 INDEFINIDO prints 36,90 + 12,17 + 1,18 = 50,25,
+ * where a single rounding on the summed 6,40 % rate gives 50,24. ADR-3
+ * originally chose that single rounding to avoid a ±1 cent difference; the
+ * official document shows the difference is the authority's own figure, so
+ * the single rounding was the drift. Both sides now follow the same
+ * bottom-up pattern ("R-B", see `computeEmployerSs`): every printed row is
+ * reproducible from the rate beside it, and the totals foot exactly.
  */
 
 import type { ContractType } from '@/types/domain';
@@ -97,13 +98,24 @@ export interface RatesConfig {
 
 export type ResolveRatesResult = { readonly ok: true; readonly config: RatesConfig } | { readonly ok: false; readonly reason: 'year_not_loaded' };
 
-/** The computed breakdown for one employee's worker cuota in one payroll run. */
+/**
+ * The computed breakdown for one employee's worker cuota in one payroll run.
+ *
+ * The three row fields are the PRORATED rows, each rounded once; the receipt
+ * prints them as they are. `proratedWorkerSsCents` is their exact sum.
+ */
 export interface WorkerSsBreakdown {
   /** The base de cotización resolved from the tramo table (before the worker rate is applied). */
   readonly baseCotizacionCents: Cents;
-  /** The full-month cuota (no day proration). */
+  /** Contingencias comunes row, prorated, rounded once. */
+  readonly contingenciasComunesCents: Cents;
+  /** Desempleo row (contract-type rate), prorated, rounded once. */
+  readonly desempleoCents: Cents;
+  /** MEI row, prorated, rounded once. */
+  readonly meiCents: Cents;
+  /** The full-month cuota (no day proration): the exact sum of the three full-month rows. */
   readonly fullMonthWorkerSsCents: Cents;
-  /** The cuota prorated by `daysWorked / SS_DIVISOR` (spec "SS proration decoupled from salary proration"). */
+  /** The cuota prorated by `daysWorked / SS_DIVISOR`: the exact sum of the three prorated rows above. */
   readonly proratedWorkerSsCents: Cents;
 }
 
@@ -354,12 +366,11 @@ export function workerTotalRatePer10000(worker: WorkerRateComponents, contractTy
 
 /**
  * Computes one employee's worker SS cuota for a payroll run: resolves the
- * base de cotización from `baseGrossCents`, applies the contract type's
- * total worker rate, and prorates by `daysWorked / SS_DIVISOR` -- all in a
- * SINGLE `multiplyByRatio` call for the prorated figure, so the rate-sum and
- * the day-proration share one rounding point (design ADR-3 rounding proof:
- * base 1.424,50€ INDEFINIDO full-month -> 91,17€; same base, 9/30 días ->
- * 27,35€).
+ * base de cotización from `baseGrossCents`, then applies each worker rate as
+ * its own row, prorated by `daysWorked / SS_DIVISOR` in the same
+ * `multiplyByRatio` call (see `computeWorkerSsFromBase`). Reference figures:
+ * base 1.424,50 INDEFINIDO full month -> 91,17; same base, 9/30 días ->
+ * 27,35; base 785,00 full month -> 50,25 (official Import@ss).
  */
 export function computeWorkerSs(
   config: RatesConfig,
@@ -385,12 +396,17 @@ export function computeWorkerSsFromBase(
   daysWorked: number,
   contractType: ContractType,
 ): WorkerSsBreakdown {
-  const ratePer10000 = workerTotalRatePer10000(config.worker, contractType);
+  const { worker } = config;
+  const rates = [worker.ccPer10000, worker.desempleoPer10000[contractType], worker.meiPer10000] as const;
 
-  const fullMonthWorkerSsCents = multiplyByRatio(baseCotizacionCents, ratePer10000, 10000);
-  const proratedWorkerSsCents = multiplyByRatio(baseCotizacionCents, ratePer10000 * daysWorked, 10000 * SS_DIVISOR);
+  const row = (ratePer10000: number, days: number): Cents =>
+    multiplyByRatio(baseCotizacionCents, ratePer10000 * days, 10000 * SS_DIVISOR);
 
-  return { baseCotizacionCents, fullMonthWorkerSsCents, proratedWorkerSsCents };
+  const [contingenciasComunesCents, desempleoCents, meiCents] = rates.map((rate) => row(rate, daysWorked)) as [Cents, Cents, Cents];
+  const proratedWorkerSsCents = addCents(addCents(contingenciasComunesCents, desempleoCents), meiCents);
+  const fullMonthWorkerSsCents = rates.map((rate) => row(rate, SS_DIVISOR)).reduce(addCents, cents(0));
+
+  return { baseCotizacionCents, contingenciasComunesCents, desempleoCents, meiCents, fullMonthWorkerSsCents, proratedWorkerSsCents };
 }
 
 /**
@@ -440,7 +456,8 @@ export function applyBenefitPercent(cuotaAfectadaCents: Cents, percent: number):
  * cents. This is accepted: nothing here is persisted or remitted by the app.
  *
  * Days are normalised like the worker side (the caller passes `SS_DIVISOR`
- * for a non-prorated run, even in a 31-day month).
+ * for a non-prorated run, even in a 31-day month). The worker side applies
+ * steps 1-2 of the same algorithm (see `computeWorkerSsFromBase`).
  */
 export function computeEmployerSs(
   config: RatesConfig,

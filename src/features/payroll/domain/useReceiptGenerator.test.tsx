@@ -19,7 +19,7 @@ import {
   serializeEmployerSignature,
   type Repositories,
 } from '@/core';
-import { InMemorySettingsRepository } from '@/core/testing/fakes';
+import { InMemorySettingsRepository, InMemorySalaryPeriodRepository } from '@/core/testing/fakes';
 import { SYNTHETIC_SIGNATURE_PNG_BASE64 } from '@/core/testing/fixtures';
 import { FakeReceiptPdfGenerator } from '@/services/pdf/testing/fakes';
 import type { Employee, PayrollRun, ReceiptPdfGenerator, SettingsRepository } from '@/types';
@@ -55,6 +55,7 @@ const FAKE_RUN: PayrollRun = {
   baseCotizacionCents: null,
   contractType: null,
   employerTotalEfectivoCents: null,
+  segments: null,
   createdAt: 0,
 };
 
@@ -95,6 +96,7 @@ async function renderUseReceiptGenerator(
   const repositories: Repositories = {
     employers: new InMemoryEmployerRepository([FAKE_EMPLOYER]),
     employees: new InMemoryEmployeeRepository([employee]),
+    salaryPeriods: new InMemorySalaryPeriodRepository(),
     payrollRuns: new InMemoryPayrollRunRepository([FAKE_RUN]),
     settings,
   };

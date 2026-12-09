@@ -19,6 +19,7 @@ import { cents } from '@/types/money';
 
 import { useReceiptRun, type UseReceiptRunResult } from './useReceiptRun';
 import { InMemoryPayrollRunRepository } from '../testing/fakes';
+import { InMemorySalaryPeriodRepository } from '@/core/testing/fakes';
 
 // Obviously-fake placeholder identifiers/amounts only (CLAUDE.md §6).
 const EMPLOYEE_ID = 'employee-fake-1';
@@ -68,6 +69,7 @@ function runFixture(overrides: Partial<PayrollRun>): PayrollRun {
     baseCotizacionCents: null,
     contractType: null,
     employerTotalEfectivoCents: null,
+    segments: null,
     createdAt: 0,
     ...overrides,
   };
@@ -94,6 +96,7 @@ async function renderUseReceiptRun(
   const repositories: Repositories = {
     employers: fakeEmployerRepository,
     employees: fakeEmployeeRepository,
+    salaryPeriods: new InMemorySalaryPeriodRepository(),
     payrollRuns,
     settings: fakeSettingsRepository,
   };

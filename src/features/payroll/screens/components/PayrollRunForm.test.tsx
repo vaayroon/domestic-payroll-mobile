@@ -124,6 +124,8 @@ describe('PayrollRunForm', () => {
         baseCotizacionCents: cents(97000),
         contractType: 'INDEFINIDO',
         employerTotalEfectivoCents: cents(21603),
+        salarySegments: [],
+        extraSegments: [],
       },
     });
 
@@ -146,6 +148,8 @@ describe('PayrollRunForm', () => {
         baseCotizacionCents: cents(97000),
         contractType: 'INDEFINIDO',
         employerTotalEfectivoCents: cents(21603),
+        salarySegments: [],
+        extraSegments: [],
       },
     });
     expect(rendererProrated.root.findByProps({ testID: 'payroll-run-form-preview-prorated' })).toBeTruthy();
@@ -163,6 +167,8 @@ describe('PayrollRunForm', () => {
         baseCotizacionCents: cents(97000),
         contractType: 'INDEFINIDO',
         employerTotalEfectivoCents: cents(21603),
+        salarySegments: [],
+        extraSegments: [],
       },
     });
     expect(() => rendererFull.root.findByProps({ testID: 'payroll-run-form-preview-prorated' })).toThrow();

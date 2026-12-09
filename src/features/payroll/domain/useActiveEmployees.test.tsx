@@ -18,6 +18,7 @@ import { FAKE_EMPLOYER, makeEmployee } from '@/features/employees/testing/fixtur
 import type { Employee, PayrollRunRepository, SettingsRepository } from '@/types';
 
 import { useActiveEmployees, type UseActiveEmployeesResult } from './useActiveEmployees';
+import { InMemorySalaryPeriodRepository } from '@/core/testing/fakes';
 
 function notImplemented(method: string): () => never {
   return () => {
@@ -47,6 +48,7 @@ async function renderUseActiveEmployees(employeeRepository: InMemoryEmployeeRepo
   const repositories: Repositories = {
     employers: new InMemoryEmployerRepository([FAKE_EMPLOYER]),
     employees: employeeRepository,
+    salaryPeriods: new InMemorySalaryPeriodRepository(),
     payrollRuns: fakePayrollRunRepository,
     settings: fakeSettingsRepository,
   };

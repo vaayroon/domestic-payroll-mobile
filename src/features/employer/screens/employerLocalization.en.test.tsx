@@ -13,7 +13,7 @@ import {
   type Repositories,
 } from '@/core';
 import { i18n } from '@/core/i18n';
-import { InMemorySettingsRepository } from '@/core/testing/fakes';
+import { InMemorySettingsRepository, InMemorySalaryPeriodRepository } from '@/core/testing/fakes';
 import {
   InMemoryEmployeeRepository,
   InMemoryEmployerRepository,
@@ -62,6 +62,7 @@ async function render(
   const repositories: Repositories = {
     employers,
     employees: new InMemoryEmployeeRepository([]),
+    salaryPeriods: new InMemorySalaryPeriodRepository(),
     payrollRuns: fakePayrollRunRepository,
     settings,
   };

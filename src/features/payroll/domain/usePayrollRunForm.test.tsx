@@ -13,7 +13,7 @@
  *
  * SS math reference (base gross 900,00 EUR, INDEFINIDO, full month): retribución
  * = 900,00 x14/12 = 1.050,00 -> tramo 5 (877,01-1.061,00) -> base 970,00;
- * cuota = 970,00 x 6,40% = 62,08 EUR (6208 cents). Net = 900,00 - 62,08 = 837,92.
+ * cuota = 45,59 + 15,04 + 1,46 = 62,09 EUR (6209 cents, rows rounded one by one). Net = 900,00 - 62,09 = 837,91.
  */
 
 import { act, create } from 'react-test-renderer';
@@ -21,11 +21,12 @@ import { act, create } from 'react-test-renderer';
 import { CurrentEmployerProvider, RepositoryProvider, type Repositories } from '@/core';
 import { InMemoryEmployeeRepository, InMemoryEmployerRepository } from '@/features/employees/testing/fakes';
 import { FAKE_EMPLOYER, makeEmployee } from '@/features/employees/testing/fixtures';
-import type { Employee, SettingsRepository } from '@/types';
+import type { Employee, SalaryPeriod, SalaryPeriodRepository, SettingsRepository } from '@/types';
 import { cents } from '@/types/money';
 
 import { usePayrollRunForm, type UsePayrollRunFormResult } from './usePayrollRunForm';
 import { InMemoryPayrollRunRepository } from '../testing/fakes';
+import { InMemorySalaryPeriodRepository } from '@/core/testing/fakes';
 
 // Obviously-fake placeholder identifiers/names/amounts only (CLAUDE.md §6).
 
@@ -48,10 +49,15 @@ function HookHarness({ onResult }: { onResult: (result: UsePayrollRunFormResult)
   return null;
 }
 
-async function renderUsePayrollRunForm(employees: Employee[], payrollRunRepository: InMemoryPayrollRunRepository) {
+async function renderUsePayrollRunForm(
+  employees: Employee[],
+  payrollRunRepository: InMemoryPayrollRunRepository,
+  salaryPeriods: SalaryPeriodRepository = new InMemorySalaryPeriodRepository(),
+) {
   const repositories: Repositories = {
     employers: new InMemoryEmployerRepository([FAKE_EMPLOYER]),
     employees: new InMemoryEmployeeRepository(employees),
+    salaryPeriods,
     payrollRuns: payrollRunRepository,
     settings: fakeSettingsRepository,
   };
@@ -81,6 +87,89 @@ async function renderUsePayrollRunForm(employees: Employee[], payrollRunReposito
   };
 }
 
+/** Moves the form to `year`-`month` with its own month buttons, whatever "today" is. */
+async function goToPeriod(harness: { readonly current: UsePayrollRunFormResult }, year: number, month: number): Promise<void> {
+  const target = year * 12 + month;
+  for (let guard = 0; guard < 240; guard += 1) {
+    const now = harness.current.periodYear * 12 + harness.current.periodMonth;
+    if (now === target) return;
+    await act(async () => {
+      if (now < target) harness.current.incrementMonth();
+      else harness.current.decrementMonth();
+    });
+  }
+  throw new Error('goToPeriod: did not reach the target period');
+}
+
+describe('usePayrollRunForm with a salary history (S5, S8)', () => {
+  // The real case: initial 1.221,00, changed to 661,71 on 2026-12-01; the
+  // employee's own salary field mirrors the latest period.
+  const halfTimeEmployee: Employee = makeEmployee({ baseGrossCents: cents(66171), altaDate: '2026-07-23', contractType: 'INDEFINIDO' });
+  const history = (): SalaryPeriod[] => [
+    { id: 'p0', employeeId: halfTimeEmployee.id, effectiveFrom: null, baseGrossCents: cents(122100), jornada: 'COMPLETA', weeklyMinutes: 2400, createdAt: 0 },
+    { id: 'p1', employeeId: halfTimeEmployee.id, effectiveFrom: '2026-12-01', baseGrossCents: cents(66171), jornada: 'PARCIAL', weeklyMinutes: 1200, createdAt: 0 },
+  ];
+
+  it('December 2026 with the paga extra in the month: gross 1.642,49, worker 50,25, net 1.592,24, and that is what is saved', async () => {
+    const payrollRunRepository = new InMemoryPayrollRunRepository();
+    const harness = await renderUsePayrollRunForm([halfTimeEmployee], payrollRunRepository, new InMemorySalaryPeriodRepository(history()));
+    await goToPeriod(harness, 2026, 12);
+    await act(async () => harness.current.setExtraPayMode('INCLUDE_IN_MONTH'));
+
+    expect(harness.current.preview).toMatchObject({ grossCents: 164249, extraCents: 98078, ssDeductionCents: 5025, netCents: 159224 });
+
+    let success = false;
+    await act(async () => {
+      success = await harness.current.submit();
+    });
+    expect(success).toBe(true);
+    expect(await payrollRunRepository.getByPeriod(halfTimeEmployee.id, 2026, 12)).toMatchObject({
+      grossCents: 164249,
+      extraCents: 98078,
+      ssDeductionCents: 5025,
+      netCents: 159224,
+      baseCotizacionCents: 78500,
+      employerTotalEfectivoCents: 17483,
+      // What the receipt will show (S6): one salary stretch, two paga extra stretches.
+      segments: [
+        { kind: 'SALARIO', startIso: '2026-12-01', endIso: '2026-12-31', days: 30, divisor: 30, baseGrossCents: 66171, amountCents: 66171 },
+        { kind: 'PAGA_EXTRA', startIso: '2026-07-23', endIso: '2026-11-30', days: 131, divisor: 184, baseGrossCents: 122100, amountCents: 86930 },
+        { kind: 'PAGA_EXTRA', startIso: '2026-12-01', endIso: '2026-12-31', days: 31, divisor: 184, baseGrossCents: 66171, amountCents: 11148 },
+      ],
+    });
+  });
+
+  it('November 2026 is computed with the full-time salary, not the mirrored current one', async () => {
+    const harness = await renderUsePayrollRunForm([halfTimeEmployee], new InMemoryPayrollRunRepository(), new InMemorySalaryPeriodRepository(history()));
+    await goToPeriod(harness, 2026, 11);
+
+    expect(harness.current.preview).toMatchObject({ grossCents: 122100, ssDeductionCents: 9117 });
+  });
+
+  it('when the history cannot be read, shows a warning, computes nothing and refuses to save', async () => {
+    const failing: SalaryPeriodRepository = {
+      listByEmployee: async () => {
+        throw new Error('disk I/O error');
+      },
+      create: notImplemented('create'),
+      remove: notImplemented('remove'),
+    };
+    const payrollRunRepository = new InMemoryPayrollRunRepository();
+    const harness = await renderUsePayrollRunForm([halfTimeEmployee], payrollRunRepository, failing);
+
+    expect(harness.current.salaryHistoryWarning).toBe('salary_history_unavailable');
+    expect(harness.current.preview).toBeNull();
+
+    let success = true;
+    await act(async () => {
+      success = await harness.current.submit();
+    });
+    expect(success).toBe(false);
+    expect(harness.current.error).toEqual({ code: 'salary_history_unavailable' });
+    expect(await payrollRunRepository.listByEmployee(halfTimeEmployee.id)).toEqual([]);
+  });
+});
+
 describe('usePayrollRunForm', () => {
   it('auto-selects the first employee and computes the SS preview automatically (no manual SS input)', async () => {
     const harness = await renderUsePayrollRunForm([FAKE_EMPLOYEE], new InMemoryPayrollRunRepository());
@@ -89,8 +178,8 @@ describe('usePayrollRunForm', () => {
     expect(harness.current.ratesWarning).toBeNull();
     expect(harness.current.preview).not.toBeNull();
     expect(harness.current.preview?.grossCents).toBe(cents(90000));
-    expect(harness.current.preview?.ssDeductionCents).toBe(cents(6208));
-    expect(harness.current.preview?.netCents).toBe(cents(83792));
+    expect(harness.current.preview?.ssDeductionCents).toBe(cents(6209));
+    expect(harness.current.preview?.netCents).toBe(cents(83791));
     expect(harness.current.preview?.prorated).toBe(false);
   });
 
@@ -110,21 +199,33 @@ describe('usePayrollRunForm', () => {
       periodYear: harness.current.periodYear,
       periodMonth: harness.current.periodMonth,
       grossCents: cents(90000),
-      ssDeductionCents: cents(6208),
-      netCents: cents(83792),
+      ssDeductionCents: cents(6209),
+      netCents: cents(83791),
       prorated: false,
       extraCents: harness.current.preview?.extraCents,
       daysWorked: harness.current.preview?.daysWorked,
       daysInMonth: harness.current.preview?.daysInMonth,
       periodStartDate: harness.current.periodStartDate,
       periodEndDate: harness.current.periodEndDate,
-      // Cotización anchors: 970,00 EUR is the tramo base behind the 62,08 EUR
-      // cuota above (97000 x 640/10000), so the run records the very inputs
+      // Cotización anchors: 970,00 EUR is the tramo base behind the 62,09 EUR
+      // cuota above (rows at 4,70 / 1,55 / 0,15 % of 97000), so the run records the very inputs
       // its own figures came from -- plus the employer cuota efectiva those
       // same inputs produce (306,04 nominal - 45,78 - 44,23).
       baseCotizacionCents: cents(97000),
       contractType: FAKE_EMPLOYEE.contractType,
       employerTotalEfectivoCents: cents(21603),
+      // One salary stretch for the whole month, no paga extra (EXCLUDE).
+      segments: [
+        {
+          kind: 'SALARIO',
+          startIso: harness.current.periodStartDate,
+          endIso: harness.current.periodEndDate,
+          days: 30,
+          divisor: 30,
+          baseGrossCents: cents(90000),
+          amountCents: cents(90000),
+        },
+      ],
     });
     expect(harness.current.error).toBeNull();
   });
@@ -146,7 +247,7 @@ describe('usePayrollRunForm', () => {
       expect.objectContaining({
         contractType: 'TEMPORAL',
         baseCotizacionCents: cents(97000), // same tramo base; only the rate differs
-        ssDeductionCents: cents(6257), // 6,45 % x 970,00, distinct from the INDEFINIDO 62,08
+        ssDeductionCents: cents(6257), // 6,45 % x 970,00, distinct from the INDEFINIDO 62,09
         employerTotalEfectivoCents: cents(21836), // the 6,70 % desempleo variant, not the INDEFINIDO 216,03
       }),
     );
@@ -176,6 +277,7 @@ describe('usePayrollRunForm', () => {
         baseCotizacionCents: null,
         contractType: null,
         employerTotalEfectivoCents: null,
+        segments: null,
         createdAt: 0,
       },
     ]);

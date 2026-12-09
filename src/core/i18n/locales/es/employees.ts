@@ -21,7 +21,58 @@ export const employees = {
       read_failed: 'No se pudo cargar el empleado.',
     },
   },
+  salaryHistory: {
+    intro:
+      'Cada cambio de salario se aplica desde su fecha de efecto. Las nóminas ya guardadas no cambian; las nuevas usan el salario vigente en cada fecha.',
+    loading: 'Cargando…',
+    initial: 'Desde el inicio',
+    from: 'Desde el {{date}}',
+    perMonth: '{{amount}}/mes',
+    jornada: {
+      COMPLETA: 'Jornada completa',
+      PARCIAL: 'Jornada parcial',
+    },
+    weeklyHours: '{{hours}} h/semana',
+    initialHint: 'El salario inicial se corrige desde la ficha del empleado.',
+    remove: 'Eliminar',
+    newChange: 'Nuevo cambio de salario',
+    labels: {
+      effectiveFrom: 'Fecha de efecto',
+      baseGross: 'Salario bruto mensual',
+      jornada: 'Jornada (opcional)',
+      weeklyHours: 'Horas semanales (opcional)',
+    },
+    placeholders: {
+      baseGross: '900,00',
+      weeklyHours: '20',
+    },
+    jornadaNone: 'Sin indicar',
+    submit: 'Guardar cambio',
+    saving: 'Guardando…',
+    errors: {
+      read_failed: 'No se pudo cargar el historial de salarios.',
+      save_failed: 'No se pudo guardar: {{detail}}',
+      remove_failed: 'No se pudo eliminar: {{detail}}',
+    },
+    formErrors: {
+      effectiveFrom: {
+        invalid_date: 'Introduce una fecha válida ({{hint}}).',
+        duplicate: 'Ya hay un cambio de salario con esa fecha.',
+      },
+      baseGross: {
+        empty: 'Introduce el salario bruto.',
+        not_a_number: 'Introduce un número válido (ej. 900 o 900,50).',
+        negative: 'El importe no puede ser negativo.',
+        too_many_decimals: 'Usa como máximo dos decimales.',
+        not_positive: 'El salario bruto debe ser mayor que cero.',
+      },
+      weeklyHours: {
+        invalid: 'Introduce las horas semanales (ej. 20 o 22,5).',
+      },
+    },
+  },
   form: {
+    salaryHistoryLink: 'Historial de salarios',
     submitCreate: 'Guardar',
     submitEdit: 'Guardar cambios',
     saving: 'Guardando…',
@@ -56,6 +107,8 @@ export const employees = {
       auto: 'Nombre automático',
     },
     helpers: {
+      baseGrossEdit:
+        'Este importe corrige el salario vigente. Para un cambio con fecha de efecto (por ejemplo, una reducción de jornada), usa el historial de salarios.',
       // The previous wording sent users to look for the group on their alta or IDC, where this
       // Sistema Especial does not put one: its base comes from the retribution tramo scale, not
       // from a contribution group (Orden PJC/297/2026 art. 15 never mentions "grupo", and

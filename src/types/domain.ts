@@ -80,6 +80,10 @@ export interface Employee {
   readonly name: string;
   readonly nif: string | null;
   readonly naf: string | null;
+  /**
+   * The salary of the LATEST salary period, mirrored here by the persistence
+   * layer. Payroll math reads the periods (`SalaryPeriod`), not this field.
+   */
   readonly baseGrossCents: Cents;
   readonly active: boolean;
   readonly altaDate: string | null;
@@ -134,6 +138,40 @@ export interface NewEmployee {
   readonly receiptFileNameFormat?: EmployeeReceiptFileNameFormat | null;
 }
 
+/** Working-time type recorded with a salary period. Informational: no payroll figure reads it. */
+export type Jornada = 'COMPLETA' | 'PARCIAL';
+
+/**
+ * One salary in force for an employee from `effectiveFrom` until the day before
+ * the next period's `effectiveFrom`. The history is kept: a change adds a
+ * period, it never rewrites an earlier one.
+ *
+ * Exactly one period per employee has `effectiveFrom: null`: the initial
+ * salary, in force since the start of the employment. `Employee.baseGrossCents`
+ * mirrors the LATEST period and is maintained by the persistence layer.
+ */
+export interface SalaryPeriod {
+  readonly id: string;
+  readonly employeeId: string;
+  /** ISO `'YYYY-MM-DD'`, or `null` on the initial period. */
+  readonly effectiveFrom: string | null;
+  readonly baseGrossCents: Cents;
+  readonly jornada: Jornada | null;
+  /** Weekly working time in minutes (20 h = 1200), when recorded. */
+  readonly weeklyMinutes: number | null;
+  readonly createdAt: number;
+}
+
+/** Fields required to record a salary change. The initial period is created with the employee, never through this. */
+export interface NewSalaryPeriod {
+  readonly employeeId: string;
+  /** ISO `'YYYY-MM-DD'`; required, since only the initial period has no date. */
+  readonly effectiveFrom: string;
+  readonly baseGrossCents: Cents;
+  readonly jornada?: Jornada | null;
+  readonly weeklyMinutes?: number | null;
+}
+
 /** One computed payroll run for one employee in one calendar month (CLAUDE.md §5). */
 export interface PayrollRun {
   readonly id: string;
@@ -178,7 +216,33 @@ export interface PayrollRun {
    * the "not anchored" signal, never a default.
    */
   readonly employerTotalEfectivoCents: Cents | null;
+  /**
+   * The stretches of salary and paga extra this run was computed from, one per
+   * salary period in force, so the receipt can show them as the run saw them.
+   * `null` for runs saved before this field existed (no backfill), or when the
+   * stored value cannot be read back.
+   */
+  readonly segments: readonly PayrollRunSegment[] | null;
   readonly createdAt: number;
+}
+
+/** Which devengo a `PayrollRunSegment` belongs to. */
+export type PayrollRunSegmentKind = 'SALARIO' | 'PAGA_EXTRA';
+
+/**
+ * One stretch of a run's salary or paga extra, paid at the salary in force on
+ * those dates: `amountCents = baseGrossCents x days / divisor`, rounded once.
+ */
+export interface PayrollRunSegment {
+  readonly kind: PayrollRunSegmentKind;
+  /** ISO `YYYY-MM-DD`, both ends included. A paga extra stretch may lie outside the run month. */
+  readonly startIso: string;
+  readonly endIso: string;
+  readonly days: number;
+  readonly divisor: number;
+  /** Monthly salary in force on those dates. */
+  readonly baseGrossCents: Cents;
+  readonly amountCents: Cents;
 }
 
 /** Fields required to create a new `PayrollRun`. `id`/`createdAt` are assigned by the repository. */
@@ -198,6 +262,7 @@ export interface NewPayrollRun {
   readonly baseCotizacionCents?: Cents | null;
   readonly contractType?: ContractType | null;
   readonly employerTotalEfectivoCents?: Cents | null;
+  readonly segments?: readonly PayrollRunSegment[] | null;
 }
 
 /** A single free-form app-level setting, stored as a string value (e.g. the smoke-screen round-trip key). */

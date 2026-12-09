@@ -9,7 +9,7 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
 import { RepositoryProvider, SignaturePadProvider, type Repositories } from '@/core';
 import { EMPLOYER_SIGNATURE_KEY } from '@/core/employerSignature';
-import { InMemorySettingsRepository } from '@/core/testing/fakes';
+import { InMemorySettingsRepository, InMemorySalaryPeriodRepository } from '@/core/testing/fakes';
 import { SYNTHETIC_SIGNATURE_PNG_BASE64 } from '@/core/testing/fixtures';
 import {
   FakeSignaturePad,
@@ -64,6 +64,7 @@ async function renderScreen(settings: SettingsRepository): Promise<ReactTestRend
   const repositories: Repositories = {
     employers: fakeEmployerRepository,
     employees: fakeEmployeeRepository,
+    salaryPeriods: new InMemorySalaryPeriodRepository(),
     payrollRuns: fakePayrollRunRepository,
     settings,
   };

@@ -1,0 +1,1 @@
+ALTER TABLE `payroll_runs` ADD `segments_json` text;

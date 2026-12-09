@@ -14,6 +14,7 @@ import { InMemoryEmployeeRepository, InMemoryEmployerRepository } from '@/featur
 import type { Employer, PayrollRunRepository, SettingsRepository } from '@/types';
 
 import { EmployerSettingsScreen } from './EmployerSettingsScreen';
+import { InMemorySalaryPeriodRepository } from '@/core/testing/fakes';
 
 // `router.back()` requires a live navigation tree (`assertIsReady` throws
 // outside one); these tests render the screen standalone via
@@ -58,6 +59,7 @@ async function renderScreen(employerRepository: InMemoryEmployerRepository): Pro
   const repositories: Repositories = {
     employers: employerRepository,
     employees: new InMemoryEmployeeRepository([]),
+    salaryPeriods: new InMemorySalaryPeriodRepository(),
     payrollRuns: fakePayrollRunRepository,
     settings: fakeSettingsRepository,
   };
@@ -200,6 +202,7 @@ describe('EmployerSettingsScreen', () => {
           repositories={{
             employers: repository,
             employees: new InMemoryEmployeeRepository([]),
+            salaryPeriods: new InMemorySalaryPeriodRepository(),
             payrollRuns: fakePayrollRunRepository,
             settings: fakeSettingsRepository,
           }}

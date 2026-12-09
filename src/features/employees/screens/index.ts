@@ -5,3 +5,4 @@
 export * from './EmployeeListScreen';
 export * from './EmployeeCreateScreen';
 export * from './EmployeeEditScreen';
+export * from './SalaryHistoryScreen';

@@ -49,6 +49,12 @@ export interface EmployeeFormProps {
   readonly saving: boolean;
   readonly saveError: EmployeeFormSaveError | null;
   readonly submitLabel: string;
+  /**
+   * Edit only: opens the employee's salary history. When given, the salary
+   * field explains that it corrects the salary in force, and that a change
+   * with an effective date belongs in the history.
+   */
+  readonly onOpenSalaryHistory?: () => void;
 }
 
 export function EmployeeForm({
@@ -59,6 +65,7 @@ export function EmployeeForm({
   saving,
   saveError,
   submitLabel,
+  onOpenSalaryHistory,
 }: EmployeeFormProps) {
   const { t } = useTranslation();
   const dateHint = t(($) => $.common.dateHint);
@@ -177,6 +184,14 @@ export function EmployeeForm({
           <Text className="mt-1 text-sm text-red-400">
             {t(($) => $.employees.form.errors.baseGross[baseGrossError])}
           </Text>
+        ) : null}
+        {onOpenSalaryHistory !== undefined ? (
+          <>
+            <Text className="mt-1 text-sm text-slate-400">{t(($) => $.employees.form.helpers.baseGrossEdit)}</Text>
+            <Pressable testID="employee-form-salary-history" accessibilityRole="button" onPress={onOpenSalaryHistory} className="mt-2 self-start">
+              <Text className="font-semibold text-emerald-400">{t(($) => $.employees.form.salaryHistoryLink)}</Text>
+            </Pressable>
+          </>
         ) : null}
       </View>
 

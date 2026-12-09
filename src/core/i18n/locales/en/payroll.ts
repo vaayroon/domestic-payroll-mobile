@@ -32,6 +32,8 @@ export const payroll: Catalog<typeof es> = {
       range_invalid: 'The start date cannot be after the end date.',
       rates_not_loaded:
         'The contribution rates for this year have not been loaded. The payroll cannot be calculated.',
+      salary_history_unavailable:
+        "This employee's salary history could not be read. The payroll cannot be calculated.",
       select_employee: 'Select an employee.',
       duplicate_run: 'A payroll already exists for {{employee}} in {{month}}/{{year}}.',
     },

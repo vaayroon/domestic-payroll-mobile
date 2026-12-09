@@ -16,6 +16,7 @@ import { cents } from '@/types/money';
 import { useEmployeeForm, type EmployeeFormMode, type UseEmployeeFormResult } from './useEmployeeForm';
 import { InMemoryEmployeeRepository, InMemoryEmployerRepository } from '../testing/fakes';
 import { FAKE_EMPLOYER, makeEmployee } from '../testing/fixtures';
+import { InMemorySalaryPeriodRepository } from '@/core/testing/fakes';
 
 function notImplemented(method: string): () => never {
   return () => {
@@ -51,6 +52,7 @@ async function renderUseEmployeeForm(mode: EmployeeFormMode, employeeRepository:
   const repositories: Repositories = {
     employers: new InMemoryEmployerRepository([FAKE_EMPLOYER]),
     employees: employeeRepository,
+    salaryPeriods: new InMemorySalaryPeriodRepository(),
     payrollRuns: fakePayrollRunRepository,
     settings: fakeSettingsRepository,
   };

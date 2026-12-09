@@ -15,9 +15,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import migrations from './migrations/migrations';
-import { resolvePendingMigrations, targetUserVersion } from './migrationPlan';
-
-const STATEMENT_BREAKPOINT = '--> statement-breakpoint';
+import { resolvePendingMigrations, splitMigrationStatements, targetUserVersion } from './migrationPlan';
 
 /**
  * Applies every migration the database hasn't seen yet, gated by
@@ -43,11 +41,8 @@ export async function runMigrations(db: SQLiteDatabase): Promise<void> {
       if (sql === undefined) {
         throw new Error(`runMigrations: missing SQL for migration "${entry.tag}" (expected key "${key}")`);
       }
-      for (const statement of sql.split(STATEMENT_BREAKPOINT)) {
-        const trimmed = statement.trim();
-        if (trimmed.length > 0) {
-          await db.execAsync(trimmed);
-        }
+      for (const statement of splitMigrationStatements(sql)) {
+        await db.execAsync(statement);
       }
     }
 

@@ -9,7 +9,7 @@ import { act, create } from 'react-test-renderer';
 
 import { RECEIPT_FILE_NAME_FORMAT_KEY, readReceiptFileNameFormat } from '@/core/receiptFileName';
 import { RepositoryProvider, type Repositories } from '@/core/RepositoryProvider';
-import { InMemorySettingsRepository } from '@/core/testing/fakes';
+import { InMemorySettingsRepository, InMemorySalaryPeriodRepository } from '@/core/testing/fakes';
 import type {
   EmployeeRepository,
   EmployerRepository,
@@ -65,6 +65,7 @@ async function renderUseReceiptFileNameSetting(settings: SettingsRepository) {
   const repositories: Repositories = {
     employers: fakeEmployerRepository,
     employees: fakeEmployeeRepository,
+    salaryPeriods: new InMemorySalaryPeriodRepository(),
     payrollRuns: fakePayrollRunRepository,
     settings,
   };

@@ -13,6 +13,7 @@ import type { Employee, EmployeeRepository, SettingsRepository } from '@/types';
 
 import { useReceiptPassword, type ReceiptPasswordState } from './useReceiptPassword';
 import { InMemoryPayrollRunRepository } from '../testing/fakes';
+import { InMemorySalaryPeriodRepository } from '@/core/testing/fakes';
 
 function notImplemented(method: string): () => never {
   return () => {
@@ -46,6 +47,7 @@ async function renderUseReceiptPassword(
   const repositories: Repositories = {
     employers: new InMemoryEmployerRepository([]),
     employees,
+    salaryPeriods: new InMemorySalaryPeriodRepository(),
     payrollRuns: new InMemoryPayrollRunRepository([]),
     settings: fakeSettingsRepository,
   };

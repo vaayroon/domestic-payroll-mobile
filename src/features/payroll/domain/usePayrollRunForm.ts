@@ -22,10 +22,17 @@
 
 import { useEffect, useMemo, useState } from 'react';
 
-import { usePayrollRunRepository } from '@/core';
+import { usePayrollRunRepository, useSalaryPeriodRepository } from '@/core';
 import type { Employee } from '@/types';
 
-import { calculatePayrollRun, resolveEffectivePeriod, type ExtraPayMode, type PayrollResult } from './engine';
+import {
+  calculatePayrollRun,
+  resolveEffectivePeriod,
+  type ExtraPayMode,
+  type PayrollInput,
+  type PayrollResult,
+  type SalaryPeriodInput,
+} from './engine';
 import { resolveRatesConfig } from './ssContribution';
 import { useActiveEmployees, type ActiveEmployeesError } from './useActiveEmployees';
 
@@ -36,6 +43,7 @@ import { useActiveEmployees, type ActiveEmployeesError } from './useActiveEmploy
 export type PayrollRunFormError =
   | { readonly code: 'select_employee' }
   | { readonly code: 'rates_not_loaded' }
+  | { readonly code: 'salary_history_unavailable' }
   | { readonly code: 'range_invalid' }
   | {
       readonly code: 'duplicate_run';
@@ -58,6 +66,8 @@ export interface UsePayrollRunFormResult {
   readonly decrementMonth: () => void;
   readonly extraPayMode: ExtraPayMode;
   readonly setExtraPayMode: (mode: ExtraPayMode) => void;
+  /** Code (mapped with `t`) shown instead of the preview when the employee's salary history could not be read. */
+  readonly salaryHistoryWarning: 'salary_history_unavailable' | null;
   /**
    * Editable per-run period date range (ISO `'YYYY-MM-DD'`), prefilled from
    * the selected employee's `altaDate`/`bajaDate` clipped to the selected
@@ -98,9 +108,21 @@ function isoForDay(year: number, month: number, day: number): string {
   return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
+/**
+ * The selected employee's salary history, as engine input. An employee with no
+ * stored period (only reachable through a test fake or an interrupted write)
+ * is paid its own salary as the initial period, which is exactly what the
+ * history would say.
+ */
+type SalaryHistoryState =
+  | { readonly employeeId: string; readonly periods: readonly SalaryPeriodInput[] }
+  | { readonly employeeId: string; readonly failed: true };
+
 export function usePayrollRunForm(): UsePayrollRunFormResult {
   const { employees, loading: employeesLoading, error: employeesError } = useActiveEmployees();
   const payrollRunRepository = usePayrollRunRepository();
+  const salaryPeriodRepository = useSalaryPeriodRepository();
+  const [salaryHistory, setSalaryHistory] = useState<SalaryHistoryState | null>(null);
 
   const [selectedEmployeeId, setSelectedEmployeeId] = useState<string | null>(null);
   const [periodYear, setPeriodYear] = useState<number>(() => currentPeriod().year);
@@ -124,6 +146,35 @@ export function usePayrollRunForm(): UsePayrollRunFormResult {
     () => employees.find((employee) => employee.id === selectedEmployeeId) ?? null,
     [employees, selectedEmployeeId],
   );
+
+  useEffect(() => {
+    if (selectedEmployee === null) {
+      return;
+    }
+    let cancelled = false;
+    const { id, baseGrossCents } = selectedEmployee;
+    salaryPeriodRepository
+      .listByEmployee(id)
+      .then((stored) => {
+        if (cancelled) return;
+        const periods: readonly SalaryPeriodInput[] =
+          stored.length > 0
+            ? stored.map((period) => ({ effectiveFrom: period.effectiveFrom, baseGrossCents: period.baseGrossCents }))
+            : [{ effectiveFrom: null, baseGrossCents }];
+        setSalaryHistory({ employeeId: id, periods });
+      })
+      .catch(() => {
+        if (!cancelled) setSalaryHistory({ employeeId: id, failed: true });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedEmployee, salaryPeriodRepository]);
+
+  // The history only counts once it belongs to the employee now selected.
+  const currentHistory = salaryHistory !== null && salaryHistory.employeeId === selectedEmployeeId ? salaryHistory : null;
+  const salaryPeriods = currentHistory !== null && 'periods' in currentHistory ? currentHistory.periods : null;
+  const salaryHistoryFailed = currentHistory !== null && 'failed' in currentHistory;
 
   // Range prefill (spec "Range prefill from alta/baja clipped to month",
   // Scenarios 3/4/5): re-derived at the hook boundary from the pure
@@ -155,12 +206,13 @@ export function usePayrollRunForm(): UsePayrollRunFormResult {
   const ratesResult = useMemo(() => resolveRatesConfig(periodYear), [periodYear]);
   const ratesWarning = ratesResult.ok ? null : 'rates_not_loaded';
 
-  const preview = useMemo<PayrollResult | null>(() => {
-    if (selectedEmployee === null || !ratesResult.ok || rangeInvalid) {
+  // The one place the engine input is assembled, for the preview and the submit alike.
+  const engineInput = useMemo<PayrollInput | null>(() => {
+    if (selectedEmployee === null || salaryPeriods === null || !ratesResult.ok || rangeInvalid) {
       return null;
     }
-    return calculatePayrollRun({
-      baseGrossCents: selectedEmployee.baseGrossCents,
+    return {
+      salaryPeriods,
       ratesConfig: ratesResult.config,
       contractType: selectedEmployee.contractType,
       periodYear,
@@ -170,8 +222,10 @@ export function usePayrollRunForm(): UsePayrollRunFormResult {
       extraPayMode,
       periodStartDate,
       periodEndDate,
-    });
-  }, [selectedEmployee, ratesResult, periodYear, periodMonth, extraPayMode, periodStartDate, periodEndDate, rangeInvalid]);
+    };
+  }, [selectedEmployee, salaryPeriods, ratesResult, periodYear, periodMonth, extraPayMode, periodStartDate, periodEndDate, rangeInvalid]);
+
+  const preview = useMemo<PayrollResult | null>(() => (engineInput === null ? null : calculatePayrollRun(engineInput)), [engineInput]);
 
   const submit = async (): Promise<boolean> => {
     if (selectedEmployee === null) {
@@ -189,6 +243,11 @@ export function usePayrollRunForm(): UsePayrollRunFormResult {
       return false;
     }
 
+    if (engineInput === null) {
+      setError({ code: 'salary_history_unavailable' });
+      return false;
+    }
+
     setSaving(true);
     setError(null);
     try {
@@ -201,18 +260,7 @@ export function usePayrollRunForm(): UsePayrollRunFormResult {
         return false;
       }
 
-      const result = calculatePayrollRun({
-        baseGrossCents: selectedEmployee.baseGrossCents,
-        ratesConfig: ratesResult.config,
-        contractType: selectedEmployee.contractType,
-        periodYear,
-        periodMonth,
-        altaDate: selectedEmployee.altaDate,
-        bajaDate: selectedEmployee.bajaDate,
-        extraPayMode,
-        periodStartDate,
-        periodEndDate,
-      });
+      const result = calculatePayrollRun(engineInput);
 
       await payrollRunRepository.create({
         employeeId: selectedEmployee.id,
@@ -230,6 +278,10 @@ export function usePayrollRunForm(): UsePayrollRunFormResult {
         baseCotizacionCents: result.baseCotizacionCents,
         contractType: result.contractType,
         employerTotalEfectivoCents: result.employerTotalEfectivoCents,
+        segments: [
+          ...result.salarySegments.map((segment) => ({ kind: 'SALARIO' as const, ...segment })),
+          ...result.extraSegments.map((segment) => ({ kind: 'PAGA_EXTRA' as const, ...segment })),
+        ],
       });
       return true;
     } catch (caught) {
@@ -267,6 +319,7 @@ export function usePayrollRunForm(): UsePayrollRunFormResult {
     rangeError,
     preview,
     ratesWarning,
+    salaryHistoryWarning: salaryHistoryFailed ? 'salary_history_unavailable' : null,
     saving,
     error,
     submit,

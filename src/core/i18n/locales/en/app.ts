@@ -18,5 +18,6 @@ export const app: Catalog<typeof es> = {
     reminder: 'Monthly reminder',
     signature: 'Signature',
     receiptFileName: 'File name',
+    salaryHistory: 'Salary history',
   },
 };

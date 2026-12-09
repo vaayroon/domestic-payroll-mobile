@@ -9,7 +9,14 @@
  * (CLAUDE.md §6 — no real PII in source, docs, fixtures, or tests).
  */
 
-import type { Employee, EmployeeRepository, Employer, EmployerRepository, NewEmployee, NewEmployer } from '@/types';
+import type {
+  Employee,
+  EmployeeRepository,
+  Employer,
+  EmployerRepository,
+  NewEmployee,
+  NewEmployer,
+} from '@/types';
 
 let nextFakeId = 0;
 

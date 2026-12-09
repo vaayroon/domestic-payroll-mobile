@@ -22,4 +22,5 @@ export { runMigrations } from './runMigrations';
 export { EmployerRepositoryDrizzle } from './EmployerRepositoryDrizzle';
 export { EmployeeRepositoryDrizzle } from './EmployeeRepositoryDrizzle';
 export { PayrollRunRepositoryDrizzle } from './PayrollRunRepositoryDrizzle';
+export { SalaryPeriodRepositoryDrizzle } from './SalaryPeriodRepositoryDrizzle';
 export { SettingsRepositoryDrizzle } from './SettingsRepositoryDrizzle';

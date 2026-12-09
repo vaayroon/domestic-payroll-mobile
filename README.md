@@ -16,9 +16,15 @@ A **local-first Android app** for managing payrolls of household employees under
 ## Features
 
 - **Employee management** — multi-employee data model from day one.
+- **Salary history** — record each salary change with its effective date (and, optionally, the
+  working time and weekly hours). Open it from the employee's edit screen, under the salary field.
+  Saved payrolls never change; new ones use the salary in force on each date.
 - **Payroll calculator** — net salary, pro-rata for partial months (exact days worked), and the
-  June/December extra payments (_pagas extra_), all as pure, unit-testable functions.
-- **Official receipt** — generates a Spanish _"Recibo Individual de Salarios"_ as a PDF.
+  June/December extra payments (_pagas extra_), all as pure, unit-testable functions. Each figure
+  is split by salary period: the extra payment accrues day by day over its semester at the salary
+  in force on each day.
+- **Official receipt** — generates a Spanish _"Recibo Individual de Salarios"_ as a PDF. When a
+  payroll spans more than one salary period, each stretch gets its own line with its formula.
 - **Dispatch** — sends the receipt via the native mail composer / share sheet.
 - **Reminders** — schedules a monthly local notification to run payroll.
 

@@ -48,6 +48,7 @@ const FAKE_RUN: PayrollRun = {
   baseCotizacionCents: null,
   contractType: null,
   employerTotalEfectivoCents: null,
+  segments: null,
   createdAt: 1_700_000_000_000,
 };
 
@@ -399,13 +400,14 @@ describe('buildReceiptViewModel', () => {
   describe('worker deduction breakdown by contingency (Scenarios 17, 18)', () => {
     // baseGrossCents=90000 (900,00€) INDEFINIDO full month => retribución
     // 105000 -> tramo 5 (877,01-1.061,00) -> baseCotizacionCents=97000
-    // (970,00€); full-month cuota = 970,00 x 6,40% = 62,08€ = 6208 cents
-    // (same numbers as engine.test.ts's "full month" proof).
+    // (970,00€); full-month cuota = 45,59 + 15,04 + 1,46 = 62,09€ = 6209
+    // cents, each row rounded on its own (same numbers as engine.test.ts's
+    // "full month" proof).
     const fullMonthRun: PayrollRun = {
       ...FAKE_RUN,
       grossCents: cents(90000),
-      ssDeductionCents: cents(6208),
-      netCents: cents(90000 - 6208),
+      ssDeductionCents: cents(6209),
+      netCents: cents(90000 - 6209),
       extraCents: cents(0),
       prorated: false,
       daysWorked: 30,
@@ -442,7 +444,7 @@ describe('buildReceiptViewModel', () => {
       expect(mei?.tipo).toBe('0,15 %');
     });
 
-    it('sums exactly to the persisted ssDeductionCents via residual-on-largest-line (Scenario 17)', () => {
+    it('sums exactly to the persisted ssDeductionCents, the sum of the rounded rows (Scenario 17)', () => {
       const vm = buildReceiptViewModel({
         run: fullMonthRun,
         employee: FAKE_EMPLOYEE,
@@ -457,10 +459,10 @@ describe('buildReceiptViewModel', () => {
       const sumCents = vm.deduccionesDesglose.reduce((total, row) => total + parseEuros(row.cuota), 0);
 
       expect(sumCents).toBe(fullMonthRun.ssDeductionCents);
-      expect(vm.totalDeducciones).toBe(`62,08${NBSP}€`);
+      expect(vm.totalDeducciones).toBe(`62,09${NBSP}€`);
     });
 
-    it('demonstrates the residual reconciliation: naive independent rounding of all three rows would NOT foot to ssDeductionCents (off by one cent), but the actual breakdown does', () => {
+    it('prints each row as its own rounded figure, with no residual: CC is exactly 4,70 % x 970,00 = 45,59', () => {
       const vm = buildReceiptViewModel({
         run: fullMonthRun,
         employee: FAKE_EMPLOYEE,
@@ -471,12 +473,10 @@ describe('buildReceiptViewModel', () => {
       });
 
       const [comunes, desempleo, mei] = vm.deduccionesDesglose;
-      // A naive independent multiplyByRatio(97000, 470*30, 300000) rounds to
-      // 4559 cents, which together with desempleo (1504) + mei (146) sums to
-      // 6209 -- ONE CENT more than the persisted 6208. The actual
-      // "Contingencias comunes" row absorbs the residual instead (4558), so
-      // the column foots exactly.
-      expect(comunes?.cuota).toBe(`45,58${NBSP}€`);
+      // Each row is multiplyByRatio(97000, rate*30, 300000). The superseded
+      // single rounding gave a total of 62,08 and left contingencias comunes
+      // as the residual 45,58, a figure 4,70 % x 970,00 does not produce.
+      expect(comunes?.cuota).toBe(`45,59${NBSP}€`);
       expect(desempleo?.cuota).toBe(`15,04${NBSP}€`);
       expect(mei?.cuota).toBe(`1,46${NBSP}€`);
     });
@@ -492,9 +492,9 @@ describe('buildReceiptViewModel', () => {
       });
 
       expect(vm.totalDevengos).toBe(`900,00${NBSP}€`);
-      expect(vm.totalDeducciones).toBe(`62,08${NBSP}€`);
-      expect(vm.liquidoTotal).toBe(`837,92${NBSP}€`);
-      expect(fullMonthRun.netCents).toBe(cents(90000 - 6208));
+      expect(vm.totalDeducciones).toBe(`62,09${NBSP}€`);
+      expect(vm.liquidoTotal).toBe(`837,91${NBSP}€`);
+      expect(fullMonthRun.netCents).toBe(cents(90000 - 6209));
     });
 
     it('ratesConfig=null degrades to an empty breakdown, no crash (mirrors Scenario 10 NULL-safety)', () => {
@@ -509,7 +509,7 @@ describe('buildReceiptViewModel', () => {
 
       expect(vm.deduccionesDesglose).toEqual([]);
       expect(vm.deducciones).toEqual([
-        { label: 'Cuota Seguridad Social (persona trabajadora)', amount: `62,08${NBSP}€` },
+        { label: 'Cuota Seguridad Social (persona trabajadora)', amount: `62,09${NBSP}€` },
       ]);
     });
   });
@@ -654,12 +654,12 @@ describe('buildReceiptViewModel', () => {
       daysWorked: 30,
       daysInMonth: 30,
     };
-    // G-800: retribución 933,33 -> tramo 5 -> base 970,00; worker cuota 6,40 % = 62,08.
+    // G-800: retribución 933,33 -> tramo 5 -> base 970,00; worker cuota 45,59 + 15,04 + 1,46 = 62,09.
     const runG800FullMonth: PayrollRun = {
       ...runG1221FullMonth,
       grossCents: cents(80000),
-      ssDeductionCents: cents(6208),
-      netCents: cents(80000 - 6208),
+      ssDeductionCents: cents(6209),
+      netCents: cents(80000 - 6209),
     };
     // G-1221 prorated 9/30 (real month 31 days): worker cuota 27,35.
     const runG1221Partial9: PayrollRun = {
@@ -681,6 +681,36 @@ describe('buildReceiptViewModel', () => {
         ratesConfig,
         employerSignatureBase64: null,
       }).empleadorCotizacion;
+
+    describe('runs saved before per-row worker rounding still verify (bases 1.424,50 full month and 9/30)', () => {
+      // Anchored as the engine persisted them; the employee now earns the
+      // half-time salary, so only the anchors can make these verify.
+      const employeeHalfTime: Employee = { ...FAKE_EMPLOYEE, baseGrossCents: cents(66171) };
+      const anchored = (run: PayrollRun, employerTotalEfectivoCents: number): PayrollRun => ({
+        ...run,
+        baseCotizacionCents: cents(142450),
+        contractType: 'INDEFINIDO',
+        employerTotalEfectivoCents: cents(employerTotalEfectivoCents),
+      });
+
+      it.each([
+        ['full month', anchored(runG1221FullMonth, 31723), [eur('66,95'), eur('22,08'), eur('2,14')], eur('91,17')],
+        ['9/30 días', anchored(runG1221Partial9, 9517), [eur('20,09'), eur('6,62'), eur('0,64')], eur('27,35')],
+      ])('%s: no drift, the employer figures print and the worker rows foot to the persisted cuota', (_label, run, rows, total) => {
+        const vm = buildReceiptViewModel({
+          run,
+          employee: employeeHalfTime,
+          employer: FAKE_EMPLOYER,
+          issuedOnIso: '2026-12-08',
+          ratesConfig: RATES_2026,
+          employerSignatureBase64: null,
+        });
+
+        expect(vm.empleadorCotizacion.kind).toBe('figures');
+        expect(vm.deduccionesDesglose.map((row) => row.cuota)).toEqual(rows);
+        expect(vm.totalDeducciones).toBe(total);
+      });
+    });
 
     describe('with verified figures', () => {
       it('renders the golden vector in display order with labels, tipos and cuotas (D3.1, V1.1)', () => {
@@ -859,7 +889,7 @@ describe('buildReceiptViewModel', () => {
       });
 
       it('flags drift across a tramo and shows a note instead of any figure (V4.2, V5.2)', () => {
-        // The run was created from G-800 (cuota 62,08); the employee is then
+        // The run was created from G-800 (cuota 62,09); the employee is then
         // edited to G-1221, whose current worker cuota is 91,17.
         const block = build(runG800FullMonth, employeeG1221);
 
@@ -1181,13 +1211,13 @@ describe('buildReceiptViewModel', () => {
           // columns existed (`baseCotizacionCents` null) plus an ordinary rise.
           // The base follows the EMPLOYEE: 4.500,00 -> retribución 5.250,00 ->
           // capped at the tope, 5.101,20. Desempleo 79,07 and MEI 7,65 from
-          // that base against the period's persisted 62,08 used to leave
-          // contingencias comunes at -24,64.
+          // that base against the period's persisted 62,09 used to leave
+          // contingencias comunes at -24,63.
           const raisedAboveTope: Employee = { ...FAKE_EMPLOYEE, baseGrossCents: cents(450000) };
           const receipt = vm(runG800FullMonth, raisedAboveTope);
 
           expect(reasonOf(receipt)).toBe('base_drifted');
-          expectWithheld(receipt, eur('62,08'));
+          expectWithheld(receipt, eur('62,09'));
         });
 
         it('never prints a negative row on a run whose worker cuota verifies, at any day count', () => {
@@ -1399,7 +1429,7 @@ describe('buildReceiptViewModel', () => {
         'La base de cotización de este período coincide con el tope máximo de cotización, por lo que no es posible determinar si corresponde a la retribución mensual íntegra y no se desglosa.';
 
       // Anchored runs whose worker cuota is consistent with the anchored base
-      // (INDEFINIDO, full month: 6,40 % of the base), so each one verifies.
+      // (INDEFINIDO, full month: the three rows at 4,70 / 1,55 / 0,15 % of the base), so each one verifies.
       const anchoredAt = (baseCents: number, ssDeductionCents: number): PayrollRun => ({
         ...runG1221FullMonth,
         baseCotizacionCents: cents(baseCents),
@@ -1408,8 +1438,8 @@ describe('buildReceiptViewModel', () => {
         netCents: cents(122100 - ssDeductionCents),
       });
       const runBase142450 = anchoredAt(142450, 9117);
-      const runBase115100 = anchoredAt(115100, 7366); // 6,40 % x 1.151,00 = 73,664 -> 73,66
-      const runBase510120 = anchoredAt(510120, 32648); // 6,40 % x 5.101,20 = 326,4768 -> 326,48
+      const runBase115100 = anchoredAt(115100, 7367); // 54,10 + 17,84 + 1,73 = 73,67, rows rounded one by one
+      const runBase510120 = anchoredAt(510120, 32648); // 239,76 + 79,07 + 7,65 = 326,48
 
       const baseOf = (run: PayrollRun, employee: Employee, ratesConfig: RatesConfig | null = RATES_2026) => {
         const block = build(run, employee, ratesConfig);
@@ -1574,5 +1604,127 @@ describe('buildReceiptViewModel', () => {
         expect(vm.trabajador.grupoCotizacion).toBe('7');
       });
     });
+  });
+});
+
+describe('buildReceiptViewModel: devengos with more than one salary period (S6)', () => {
+  // The real December 2026 case: 1.221,00 until 2026-11-30, 661,71 from
+  // 2026-12-01, paga extra of December in the month (alta 2026-07-23).
+  const halfTimeEmployee: Employee = makeEmployee({ employerId: FAKE_EMPLOYER.id, baseGrossCents: cents(66171), altaDate: '2026-07-23' });
+  const december: PayrollRun = {
+    ...FAKE_RUN,
+    periodMonth: 12,
+    grossCents: cents(164249),
+    ssDeductionCents: cents(5025),
+    netCents: cents(159224),
+    extraCents: cents(98078),
+    daysWorked: 31,
+    daysInMonth: 31,
+    periodStartDate: '2026-12-01',
+    periodEndDate: '2026-12-31',
+    baseCotizacionCents: cents(78500),
+    contractType: 'INDEFINIDO',
+    employerTotalEfectivoCents: cents(17483),
+    segments: [
+      { kind: 'SALARIO', startIso: '2026-12-01', endIso: '2026-12-31', days: 30, divisor: 30, baseGrossCents: cents(66171), amountCents: cents(66171) },
+      { kind: 'PAGA_EXTRA', startIso: '2026-07-23', endIso: '2026-11-30', days: 131, divisor: 184, baseGrossCents: cents(122100), amountCents: cents(86930) },
+      { kind: 'PAGA_EXTRA', startIso: '2026-12-01', endIso: '2026-12-31', days: 31, divisor: 184, baseGrossCents: cents(66171), amountCents: cents(11148) },
+    ],
+  };
+  const devengosOf = (run: PayrollRun) =>
+    buildReceiptViewModel({
+      run,
+      employee: halfTimeEmployee,
+      employer: FAKE_EMPLOYER,
+      issuedOnIso: '2026-12-31',
+      ratesConfig: RATES_2026,
+      employerSignatureBase64: null,
+    });
+
+  it('December 2026: one line per paga extra stretch, each with its dates and the salary in force, in Spanish', () => {
+    const vm = devengosOf(december);
+
+    expect(vm.devengos).toEqual([
+      { label: 'Salario base', amount: `661,71${NBSP}€` },
+      { label: `Paga extraordinaria del 23/07/2026 al 30/11/2026 (131 días × 1221,00${NBSP}€/184)`, amount: `869,30${NBSP}€` },
+      { label: `Paga extraordinaria del 01/12/2026 al 31/12/2026 (31 días × 661,71${NBSP}€/184)`, amount: `111,48${NBSP}€` },
+    ]);
+    expect(vm.totalDevengos).toBe(`1642,49${NBSP}€`);
+    expect(vm.liquidoTotal).toBe(`1592,24${NBSP}€`);
+  });
+
+  it('a salary change inside the month: one salario base line per stretch, with its days', () => {
+    // 2026-10-16 change, PRORATE: segments as the engine computes them.
+    const october: PayrollRun = {
+      ...december,
+      periodMonth: 10,
+      grossCents: cents(94136 + 10175 + 1838),
+      extraCents: cents(10175 + 1838),
+      segments: [
+        { kind: 'SALARIO', startIso: '2026-10-01', endIso: '2026-10-15', days: 15, divisor: 30, baseGrossCents: cents(122100), amountCents: cents(61050) },
+        { kind: 'SALARIO', startIso: '2026-10-16', endIso: '2026-10-31', days: 15, divisor: 30, baseGrossCents: cents(66171), amountCents: cents(33086) },
+        { kind: 'PAGA_EXTRA', startIso: '2026-10-01', endIso: '2026-10-15', days: 15, divisor: 180, baseGrossCents: cents(122100), amountCents: cents(10175) },
+        { kind: 'PAGA_EXTRA', startIso: '2026-10-16', endIso: '2026-10-31', days: 15, divisor: 180, baseGrossCents: cents(66171), amountCents: cents(1838) },
+      ],
+    };
+
+    expect(devengosOf(october).devengos).toEqual([
+      { label: `Salario base del día 1 al 15 (15 días × 1221,00${NBSP}€/30)`, amount: `610,50${NBSP}€` },
+      { label: `Salario base del día 16 al 31 (15 días × 661,71${NBSP}€/30)`, amount: `330,86${NBSP}€` },
+      { label: `Prorrata pagas extraordinarias del día 1 al 15 (15 días × 1221,00${NBSP}€/180)`, amount: `101,75${NBSP}€` },
+      { label: `Prorrata pagas extraordinarias del día 16 al 31 (15 días × 661,71${NBSP}€/180)`, amount: `18,38${NBSP}€` },
+    ]);
+  });
+
+  it('a single salary period keeps today\'s two lines exactly', () => {
+    const november: PayrollRun = {
+      ...FAKE_RUN,
+      segments: [
+        { kind: 'SALARIO', startIso: '2026-06-01', endIso: '2026-06-30', days: 30, divisor: 30, baseGrossCents: cents(90000), amountCents: cents(90000) },
+        { kind: 'PAGA_EXTRA', startIso: '2026-06-01', endIso: '2026-06-30', days: 30, divisor: 180, baseGrossCents: cents(90000), amountCents: cents(15000) },
+      ],
+    };
+
+    expect(devengosOf(november).devengos).toEqual(devengosOf({ ...FAKE_RUN, segments: null }).devengos);
+    expect(devengosOf(november).devengos).toEqual([
+      { label: 'Salario base', amount: `900,00${NBSP}€` },
+      { label: 'Prorrata pagas extraordinarias', amount: `150,00${NBSP}€` },
+    ]);
+  });
+
+  it('the segments change only the devengos lines: every other receipt figure is the same as without them', () => {
+    const { devengos: withLines, ...withSegments } = devengosOf(december);
+    const { devengos: totalsOnly, ...withoutSegments } = devengosOf({ ...december, segments: null });
+
+    expect(withSegments).toEqual(withoutSegments);
+    expect(withLines).not.toEqual(totalsOnly);
+  });
+
+  it('a run without paga extra never prints a paga extra line, even with zero-amount extra stretches', () => {
+    const noExtra: PayrollRun = {
+      ...december,
+      grossCents: cents(61050 + 33086),
+      extraCents: cents(0),
+      segments: [
+        { kind: 'SALARIO', startIso: '2026-10-01', endIso: '2026-10-15', days: 15, divisor: 30, baseGrossCents: cents(122100), amountCents: cents(61050) },
+        { kind: 'SALARIO', startIso: '2026-10-16', endIso: '2026-10-31', days: 15, divisor: 30, baseGrossCents: cents(66171), amountCents: cents(33086) },
+        { kind: 'PAGA_EXTRA', startIso: '2026-10-01', endIso: '2026-10-15', days: 0, divisor: 180, baseGrossCents: cents(122100), amountCents: cents(0) },
+        { kind: 'PAGA_EXTRA', startIso: '2026-10-16', endIso: '2026-10-31', days: 0, divisor: 180, baseGrossCents: cents(66171), amountCents: cents(0) },
+      ],
+    };
+
+    expect(devengosOf(noExtra).devengos.map((line) => line.label)).toEqual([
+      'Salario base del día 1 al 15 (15 días × 1221,00\u00a0€/30)',
+      'Salario base del día 16 al 31 (15 días × 661,71\u00a0€/30)',
+    ]);
+  });
+
+  it('segments that do not add up to the saved totals are ignored: the run prints its totals only', () => {
+    const tampered: PayrollRun = { ...december, extraCents: cents(98079), grossCents: cents(164250) };
+
+    expect(devengosOf(tampered).devengos).toEqual([
+      { label: 'Salario base', amount: `661,71${NBSP}€` },
+      { label: 'Prorrata pagas extraordinarias', amount: `980,79${NBSP}€` },
+    ]);
   });
 });
