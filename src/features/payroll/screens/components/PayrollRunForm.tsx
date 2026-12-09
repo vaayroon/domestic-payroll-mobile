@@ -51,8 +51,12 @@ export interface PayrollRunFormProps {
   /** Code (mapped with `t`) when the start date is after the end date. */
   readonly rangeError: 'range_invalid' | null;
   readonly preview: PayrollResult | null;
-  /** Code (mapped with `t`) shown instead of the preview when the period year's SS rates are not loaded. */
-  readonly ratesWarning: 'rates_not_loaded' | null;
+  /**
+   * Code (mapped with `t`) shown instead of the preview when it cannot be
+   * computed: the period year's SS rates are not loaded, or the employee's
+   * salary history could not be read.
+   */
+  readonly ratesWarning: 'rates_not_loaded' | 'salary_history_unavailable' | null;
   readonly saving: boolean;
   readonly error: PayrollRunFormError | null;
   readonly onSubmit: () => void;
@@ -104,6 +108,9 @@ export function PayrollRunForm({
         break;
       case 'range_invalid':
         errorText = t(($) => $.payroll.form.errors.range_invalid);
+        break;
+      case 'salary_history_unavailable':
+        errorText = t(($) => $.payroll.form.errors.salary_history_unavailable);
         break;
     }
   }

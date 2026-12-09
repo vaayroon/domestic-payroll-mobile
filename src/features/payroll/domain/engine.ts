@@ -34,8 +34,9 @@
  *
  * SS decoupled proration (design ADR-4 / spec "ss-contribution"): the worker
  * SS cuota is no longer a manually-entered `fullMonthSsCents` prorated by the
- * SAME ratio as salary -- it is COMPUTED by `computeWorkerSs` (see
- * `ssContribution.ts`) from the employee's base gross, the run's injected
+ * SAME ratio as salary -- it is COMPUTED by `computeWorkerSsFromBase` (see
+ * `ssContribution.ts`) from the base of the salary in force (see
+ * `resolveRunBaseCotizacion`), the run's injected
  * `RatesConfig`, and `contractType`, and prorated by its own
  * `daysWorked/SS_DIVISOR` (always /30, per TGSS mechanics) ratio. Salary
  * devengo proration (see `SALARY_DEVENGO_DIVISOR` below) now uses the SAME
@@ -55,7 +56,14 @@
 
 import { type Cents, addCents, cents, multiplyByRatio, subtractCents } from '@/types/money';
 
-import { computeEmployerSsFromBase, computeWorkerSs, SS_DIVISOR, type ContractType, type RatesConfig } from './ssContribution';
+import {
+  computeEmployerSsFromBase,
+  computeWorkerSsFromBase,
+  resolveBaseCotizacionForGross,
+  SS_DIVISOR,
+  type ContractType,
+  type RatesConfig,
+} from './ssContribution';
 
 /**
  * Divisor for the salary devengo proration: /30, the "mes comercial"
@@ -82,10 +90,40 @@ export const SALARY_DEVENGO_DIVISOR = 30;
 /** How the two annual pagas extra (bonus payments) are folded into a run. */
 export type ExtraPayMode = 'INCLUDE_IN_MONTH' | 'PRORATE' | 'EXCLUDE';
 
+/**
+ * One salary of the employee's history, as the engine needs it: the monthly
+ * base gross in force from `effectiveFrom` until the day before the next
+ * period. `effectiveFrom: null` marks the initial salary. The FIRST period (by
+ * date, the initial one first) also covers every day before its own date.
+ */
+export interface SalaryPeriodInput {
+  readonly effectiveFrom: string | null;
+  readonly baseGrossCents: Cents;
+}
+
+/**
+ * One stretch of an accrual paid at one salary: `amountCents` is
+ * `baseGrossCents x days / divisor`, rounded once. Surfaced so the receipt can
+ * show how an amount that spans a salary change was built.
+ */
+export interface SalarySegment {
+  readonly startIso: string;
+  readonly endIso: string;
+  readonly days: number;
+  readonly divisor: number;
+  readonly baseGrossCents: Cents;
+  readonly amountCents: Cents;
+}
+
 /** Every value `calculatePayrollRun` needs -- nothing is read from a clock or a store. */
 export interface PayrollInput {
-  /** Employee's full-month base gross salary. */
-  readonly baseGrossCents: Cents;
+  /**
+   * The employee's salary history (S5): at least one period. Every salary
+   * figure of the run is computed per stretch of dates, each with the salary
+   * in force on those dates (contract annex: "cada paga se devenga en
+   * proporción al salario vigente en cada periodo de su devengo").
+   */
+  readonly salaryPeriods: readonly SalaryPeriodInput[];
   /** The run period year's resolved SS rates/tramo table (design ADR-2: `year_not_loaded` is handled at the form-hook boundary, never here). */
   readonly ratesConfig: RatesConfig;
   /** Selects the worker's desempleo rate (6,40% INDEFINIDO / 6,45% TEMPORAL). */
@@ -143,10 +181,9 @@ export interface PayrollResult {
   readonly daysInMonth: number;
   /**
    * The base de cotización this run was computed from, surfaced so the caller
-   * can persist it as the run's anchor. It is the SAME value `computeWorkerSs`
-   * already resolved for `ssDeductionCents` above -- read off the breakdown,
-   * never resolved a second time, so no new rounding point exists and the
-   * anchor cannot disagree with the cuota it produced.
+   * can persist it as the run's anchor. It is the SAME value the worker cuota
+   * `ssDeductionCents` above was computed from (`resolveRunBaseCotizacion`,
+   * resolved once), so the anchor cannot disagree with the cuota it produced.
    */
   readonly baseCotizacionCents: Cents;
   /** Echo of the input contract type, which fixes the desempleo rate, for the caller to persist alongside the base. */
@@ -156,8 +193,8 @@ export interface PayrollResult {
    * persist it as the run's third anchor.
    *
    * This is the only EMPLOYER-SIDE figure here. It is computed here rather
-   * than in the run form so that it can read the base `computeWorkerSs`
-   * ALREADY resolved: the employer anchor and the worker cuota are then the
+   * than in the run form so that it can read the base the worker cuota
+   * ALREADY used: the employer anchor and the worker cuota are then the
    * same period on the same base, with no second base resolution between them.
    * The form would instead have to re-derive the SS days normalization
    * (`prorated ? daysWorked : SS_DIVISOR`) that lives below, adding a third
@@ -165,6 +202,10 @@ export interface PayrollResult {
    * `resolveSsDaysWorked` in the receipt).
    */
   readonly employerTotalEfectivoCents: Cents;
+  /** The run-month salary, one segment per salary in force (empty when no day was worked). Sums to `grossCents - extraCents`. */
+  readonly salarySegments: readonly SalarySegment[];
+  /** The pagas extra component, one segment per salary in force over its accrual window. Sums to `extraCents`. */
+  readonly extraSegments: readonly SalarySegment[];
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -188,6 +229,94 @@ function isoToUtcEpoch(iso: string): number {
   const month = Number(parts[1]);
   const day = Number(parts[2]);
   return Date.UTC(year, month - 1, day);
+}
+
+/** Formats a UTC-midnight epoch as ISO `'YYYY-MM-DD'`. */
+function utcEpochToIso(epoch: number): string {
+  return new Date(epoch).toISOString().slice(0, 10);
+}
+
+/** ISO date of `day` in `year`-`month` (1-based). */
+function isoOfDay(year: number, month: number, day: number): string {
+  return utcEpochToIso(Date.UTC(year, month - 1, day));
+}
+
+/** Inclusive calendar-day count of `[startIso..endIso]`. */
+function calendarDays(startIso: string, endIso: string): number {
+  return Math.round((isoToUtcEpoch(endIso) - isoToUtcEpoch(startIso)) / DAY_MS) + 1;
+}
+
+/** A stretch of dates and the salary in force on all of it. */
+interface SalaryStretch {
+  readonly startIso: string;
+  readonly endIso: string;
+  readonly baseGrossCents: Cents;
+}
+
+/**
+ * Splits `[startIso..endIso]` into stretches, one per salary period in force,
+ * in date order. The first period covers everything before its own date, so the
+ * whole interval is always covered. Throws on an empty history: there is no
+ * salary to pay, and inventing one would be wrong.
+ */
+export function splitBySalaryPeriods(periods: readonly SalaryPeriodInput[], startIso: string, endIso: string): SalaryStretch[] {
+  if (periods.length === 0) {
+    throw new RangeError('splitBySalaryPeriods: an employee needs at least one salary period');
+  }
+  const sorted = [...periods].sort((a, b) => (a.effectiveFrom ?? '').localeCompare(b.effectiveFrom ?? ''));
+  const startEpoch = isoToUtcEpoch(startIso);
+  const endEpoch = isoToUtcEpoch(endIso);
+  const stretches: SalaryStretch[] = [];
+
+  sorted.forEach((period, index) => {
+    const next = sorted[index + 1];
+    const fromEpoch = index === 0 || period.effectiveFrom === null ? startEpoch : Math.max(isoToUtcEpoch(period.effectiveFrom), startEpoch);
+    const untilEpoch = next?.effectiveFrom ? Math.min(isoToUtcEpoch(next.effectiveFrom) - DAY_MS, endEpoch) : endEpoch;
+    if (fromEpoch <= untilEpoch) {
+      stretches.push({ startIso: utcEpochToIso(fromEpoch), endIso: utcEpochToIso(untilEpoch), baseGrossCents: period.baseGrossCents });
+    }
+  });
+  return stretches;
+}
+
+/**
+ * Days each run-month stretch counts toward a /30 devengo.
+ *
+ * A genuinely partial month counts real calendar days, as before. A fully
+ * worked month counts commercial days so it always adds up to 30: day 31
+ * counts nothing, and the stretch that reaches the month's last day runs to
+ * day 30 (so February's stretches also add up to 30). With one stretch this is
+ * exactly the previous normalisation (a full month = 30).
+ */
+function runMonthStretchDays(stretch: SalaryStretch, effective: EffectivePeriod): number {
+  if (effective.prorated) {
+    return calendarDays(stretch.startIso, stretch.endIso);
+  }
+  const startDay = Number(stretch.startIso.slice(8, 10));
+  const endDay = Number(stretch.endIso.slice(8, 10));
+  const commercialEnd = endDay === effective.daysInMonth ? SALARY_DEVENGO_DIVISOR : Math.min(endDay, SALARY_DEVENGO_DIVISOR);
+  return Math.max(0, commercialEnd - startDay + 1);
+}
+
+/** The run month's stretches with their devengo days. Empty when no day was worked. */
+function runMonthStretches(input: PayrollInput, effective: EffectivePeriod): { stretch: SalaryStretch; days: number }[] {
+  if (effective.daysWorked === 0) {
+    return [];
+  }
+  const startIso = isoOfDay(input.periodYear, input.periodMonth, effective.startDay);
+  const endIso = isoOfDay(input.periodYear, input.periodMonth, effective.endDay);
+  return splitBySalaryPeriods(input.salaryPeriods, startIso, endIso).map((stretch) => ({
+    stretch,
+    days: runMonthStretchDays(stretch, effective),
+  }));
+}
+
+function toSegment(stretch: SalaryStretch, days: number, divisor: number): SalarySegment {
+  return { ...stretch, days, divisor, amountCents: multiplyByRatio(stretch.baseGrossCents, days, divisor) };
+}
+
+function sumSegments(segments: readonly SalarySegment[]): Cents {
+  return segments.reduce((total, segment) => addCents(total, segment.amountCents), cents(0));
 }
 
 /**
@@ -323,44 +452,89 @@ export function daysWorkedInInterval(altaDate: string | null, bajaDate: string |
 }
 
 /**
- * Computes the pagas extra component for one run, dispatching on
- * `extraPayMode` (design ADR-1 / decision #674):
- * - `EXCLUDE` -- always zero.
- * - `PRORATE` -- each month accrues `baseGross/6`; in a partial month that
- *   monthly accrual is further scaled by the same /30 mes-comercial ratio
- *   used for salary (`SALARY_DEVENGO_DIVISOR`, guarded to a full month's
- *   normalized numerator so a full month always yields exactly `base/6`
- *   regardless of the real day count), folded into a single
- *   `multiplyByRatio` call so there is only one rounding point. Its days come
- *   from `resolveRunMonthPeriod`, exactly as the salary's do, so an explicit
- *   period range prorates both or neither.
- * - `INCLUDE_IN_MONTH` -- paid as a lump ONLY in June or December, prorated
- *   by the fraction of the accrual semester actually worked (calendar-day
- *   overlap), independent of the run month's own day-count. Any other month
- *   yields zero.
+ * The pagas extra component for one run, as segments, dispatching on
+ * `extraPayMode` (design ADR-1 / decision #674). Each segment is one salary in
+ * force over part of the accrual window, rounded once; the component is their
+ * exact sum (S5: "La paga extra se reparte por días naturales del semestre,
+ * cada tramo con su salario").
+ * - `EXCLUDE` -- no segment.
+ * - `PRORATE` -- each month accrues `baseGross/6`: per run-month stretch,
+ *   `baseGross x days / (6 x 30)`, with the same days as the salary (see
+ *   `runMonthStretchDays`), so a full month at one salary is exactly `base/6`.
+ * - `INCLUDE_IN_MONTH` -- paid as a lump ONLY in June or December over the
+ *   accrual semester actually worked (alta/baja), split by salary period in
+ *   calendar days, each over the semester's real length (181/184).
  */
-export function resolveExtraPayCents(input: PayrollInput): Cents {
-  const { baseGrossCents, periodYear, periodMonth, altaDate, bajaDate, extraPayMode } = input;
+export function resolveExtraPaySegments(input: PayrollInput): SalarySegment[] {
+  const { periodYear, periodMonth, altaDate, bajaDate, extraPayMode } = input;
 
   if (extraPayMode === 'EXCLUDE') {
-    return cents(0);
+    return [];
   }
 
   if (extraPayMode === 'PRORATE') {
-    const effective = resolveRunMonthPeriod(input);
-    const days = effective.prorated ? effective.daysWorked : SALARY_DEVENGO_DIVISOR;
-    return multiplyByRatio(baseGrossCents, days, 6 * SALARY_DEVENGO_DIVISOR);
+    return runMonthStretches(input, resolveRunMonthPeriod(input)).map(({ stretch, days }) =>
+      toSegment(stretch, days, 6 * SALARY_DEVENGO_DIVISOR),
+    );
   }
 
   // INCLUDE_IN_MONTH: lump only in the accrual-settlement months.
   if (periodMonth !== 6 && periodMonth !== 12) {
-    return cents(0);
+    return [];
   }
 
   const { startIso, endIso } = semesterBounds(periodYear, periodMonth);
-  const semesterDaysWorked = daysWorkedInInterval(altaDate, bajaDate, startIso, endIso);
-  const semesterTotalDays = daysWorkedInInterval(null, null, startIso, endIso);
-  return multiplyByRatio(baseGrossCents, semesterDaysWorked, semesterTotalDays);
+  const semesterTotalDays = calendarDays(startIso, endIso);
+  const workedStart = altaDate !== null && altaDate > startIso ? altaDate : startIso;
+  const workedEnd = bajaDate !== null && bajaDate < endIso ? bajaDate : endIso;
+  if (workedEnd < workedStart) {
+    return [];
+  }
+  return splitBySalaryPeriods(input.salaryPeriods, workedStart, workedEnd).map((stretch) =>
+    toSegment(stretch, calendarDays(stretch.startIso, stretch.endIso), semesterTotalDays),
+  );
+}
+
+/** The pagas extra component for one run: the exact sum of `resolveExtraPaySegments`. */
+export function resolveExtraPayCents(input: PayrollInput): Cents {
+  return sumSegments(resolveExtraPaySegments(input));
+}
+
+/**
+ * The run's base de cotización (S5: "La Seguridad Social del mes usa el
+ * salario vigente"): the tramo-table base of the salary in force.
+ *
+ * When a salary change falls inside the run month, the base is split by days
+ * between the two tramo-table bases: `sum(base_i x days_i) / sum(days_i)`,
+ * rounded once, with the same devengo days as the salary. This is an
+ * ASSUMPTION pending confirmation with the TGSS; the real case changes on day
+ * 1, where only one salary is in force and the rule does not apply. A blended
+ * base may not be any tramo's value, so the receipt's remuneración/prorrata
+ * split of such a base is not meaningful either.
+ *
+ * With no day worked, the salary in force on the month's first day is used:
+ * the cuota is zero anyway, but the run still gets a base to persist.
+ */
+function resolveRunBaseCotizacion(
+  input: PayrollInput,
+  stretches: readonly { stretch: SalaryStretch; days: number }[],
+): Cents {
+  const { ratesConfig, periodYear, periodMonth } = input;
+  const [only] = stretches;
+  if (stretches.length === 0 || only === undefined) {
+    const firstDay = isoOfDay(periodYear, periodMonth, 1);
+    const [inForce] = splitBySalaryPeriods(input.salaryPeriods, firstDay, firstDay);
+    return resolveBaseCotizacionForGross(ratesConfig, (inForce ?? { baseGrossCents: cents(0) }).baseGrossCents);
+  }
+  if (stretches.length === 1) {
+    return resolveBaseCotizacionForGross(ratesConfig, only.stretch.baseGrossCents);
+  }
+  const totalDays = stretches.reduce((total, { days }) => total + days, 0);
+  const weighted = stretches.reduce(
+    (total, { stretch, days }) => total + resolveBaseCotizacionForGross(ratesConfig, stretch.baseGrossCents) * days,
+    0,
+  );
+  return multiplyByRatio(cents(weighted), 1, totalDays);
 }
 
 /**
@@ -394,19 +568,22 @@ export function resolveExtraPayCents(input: PayrollInput): Cents {
  * the run month's own day-count.
  */
 export function calculatePayrollRun(input: PayrollInput): PayrollResult {
-  const { baseGrossCents, ratesConfig, contractType } = input;
+  const { ratesConfig, contractType } = input;
 
   const effective = resolveRunMonthPeriod(input);
 
-  const devengoDays = effective.prorated ? effective.daysWorked : SALARY_DEVENGO_DIVISOR;
-  const proratedBaseCents = proratedAmount(baseGrossCents, devengoDays, SALARY_DEVENGO_DIVISOR);
+  const stretches = runMonthStretches(input, effective);
+  const salarySegments = stretches.map(({ stretch, days }) => toSegment(stretch, days, SALARY_DEVENGO_DIVISOR));
+  const proratedBaseCents = sumSegments(salarySegments);
+
   const ssDaysWorked = effective.prorated ? effective.daysWorked : SS_DIVISOR;
-  const workerSs = computeWorkerSs(ratesConfig, baseGrossCents, ssDaysWorked, contractType);
+  const baseCotizacionCents = resolveRunBaseCotizacion(input, stretches);
+  const workerSs = computeWorkerSsFromBase(ratesConfig, baseCotizacionCents, ssDaysWorked, contractType);
   const ssDeductionCents = workerSs.proratedWorkerSsCents;
-  // `*FromBase`, fed the base the worker computation just resolved: the
-  // employer anchor must not re-resolve a base of its own.
-  const employerSs = computeEmployerSsFromBase(ratesConfig, workerSs.baseCotizacionCents, ssDaysWorked, contractType);
-  const extraCents = resolveExtraPayCents(input);
+  // The employer anchor reads the same base as the worker cuota: one base per run.
+  const employerSs = computeEmployerSsFromBase(ratesConfig, baseCotizacionCents, ssDaysWorked, contractType);
+  const extraSegments = resolveExtraPaySegments(input);
+  const extraCents = sumSegments(extraSegments);
 
   const grossCents = addCents(proratedBaseCents, extraCents);
   const netCents = subtractCents(grossCents, ssDeductionCents);
@@ -419,8 +596,10 @@ export function calculatePayrollRun(input: PayrollInput): PayrollResult {
     extraCents,
     daysWorked: effective.daysWorked,
     daysInMonth: effective.daysInMonth,
-    baseCotizacionCents: workerSs.baseCotizacionCents,
+    baseCotizacionCents,
     contractType,
     employerTotalEfectivoCents: employerSs.totalEfectivoCents,
+    salarySegments,
+    extraSegments,
   };
 }

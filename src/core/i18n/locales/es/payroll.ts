@@ -29,6 +29,8 @@ export const payroll = {
       range_invalid: 'La fecha de inicio no puede ser posterior a la fecha de fin.',
       rates_not_loaded:
         'No se han cargado las tarifas de cotización para este año. No se puede calcular la nómina.',
+      salary_history_unavailable:
+        'No se ha podido leer el historial de salarios de este empleado. No se puede calcular la nómina.',
       select_employee: 'Selecciona un empleado.',
       duplicate_run: 'Ya existe una nómina para {{employee}} en {{month}}/{{year}}.',
     },

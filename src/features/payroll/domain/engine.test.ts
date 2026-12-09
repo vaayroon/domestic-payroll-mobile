@@ -1,4 +1,4 @@
-import { cents } from '@/types/money';
+import { type Cents, cents } from '@/types/money';
 
 import {
   calculatePayrollRun,
@@ -22,9 +22,15 @@ const FAKE_BASE_GROSS_DIV6 = cents(120000); // 1200,00 EUR -- exactly divisible 
 // Design ADR proof number: retribución = 1221,00 x14/12 = 1424,50 -> tramo 8, uncapped.
 const FAKE_BASE_GROSS_SS_PROOF = cents(122100); // 1221,00 EUR
 
-function baseInput(overrides: Partial<PayrollInput> = {}): PayrollInput {
+/**
+ * Test convenience: `baseGrossCents` stands for a single initial salary
+ * period (the shape every run had before salary periods existed). Pass
+ * `salaryPeriods` to exercise a salary history.
+ */
+function baseInput(overrides: Partial<PayrollInput> & { readonly baseGrossCents?: Cents } = {}): PayrollInput {
+  const { baseGrossCents = FAKE_BASE_GROSS, ...rest } = overrides;
   return {
-    baseGrossCents: FAKE_BASE_GROSS,
+    salaryPeriods: [{ effectiveFrom: null, baseGrossCents }],
     ratesConfig: RATES_2026,
     contractType: 'INDEFINIDO',
     periodYear: 2026,
@@ -32,7 +38,7 @@ function baseInput(overrides: Partial<PayrollInput> = {}): PayrollInput {
     altaDate: null,
     bajaDate: null,
     extraPayMode: 'EXCLUDE',
-    ...overrides,
+    ...rest,
   };
 }
 
@@ -315,6 +321,115 @@ describe('resolveExtraPayCents', () => {
       const input = baseInput({ extraPayMode: 'INCLUDE_IN_MONTH', periodMonth: 3, altaDate: null, bajaDate: null });
       expect(resolveExtraPayCents(input)).toBe(cents(0));
     });
+  });
+});
+
+describe('calculatePayrollRun: salary periods (S5, S8)', () => {
+  // The real 2026 case: full time 1.221,00 until 2026-11-30, half time 661,71
+  // from 2026-12-01, alta 2026-07-23, INDEFINIDO, 14 payments.
+  const FULL_TIME = cents(122100);
+  const HALF_TIME = cents(66171);
+  const CHANGE_DEC_1 = [
+    { effectiveFrom: null, baseGrossCents: FULL_TIME },
+    { effectiveFrom: '2026-12-01', baseGrossCents: HALF_TIME },
+  ] as const;
+  const realCase = (overrides: Partial<PayrollInput> = {}): PayrollInput =>
+    baseInput({ salaryPeriods: CHANGE_DEC_1, altaDate: '2026-07-23', extraPayMode: 'INCLUDE_IN_MONTH', ...overrides });
+
+  it('December 2026: salary 661,71, extra 869,30 + 111,48 = 980,78, gross 1.642,49, base 785,00, worker 50,25, net 1.592,24, employer 174,83', () => {
+    const result = calculatePayrollRun(realCase({ periodMonth: 12 }));
+
+    expect(result.grossCents - result.extraCents).toBe(66171);
+    expect(result.extraSegments.map((segment) => [segment.startIso, segment.endIso, segment.days, segment.divisor, segment.baseGrossCents, segment.amountCents])).toEqual([
+      ['2026-07-23', '2026-11-30', 131, 184, 122100, 86930],
+      ['2026-12-01', '2026-12-31', 31, 184, 66171, 11148],
+    ]);
+    expect(result.extraCents).toBe(cents(98078));
+    expect(result.grossCents).toBe(cents(164249));
+    expect(result.baseCotizacionCents).toBe(cents(78500));
+    expect(result.ssDeductionCents).toBe(cents(5025));
+    expect(result.netCents).toBe(cents(159224));
+    expect(result.employerTotalEfectivoCents).toBe(cents(17483));
+    expect(result.ssDeductionCents + result.employerTotalEfectivoCents).toBe(22508);
+  });
+
+  it('a full half-time month: gross 661,71, worker 50,25, net 611,46', () => {
+    const result = calculatePayrollRun(realCase({ periodYear: 2026, periodMonth: 12, extraPayMode: 'EXCLUDE' }));
+
+    expect(result.salarySegments).toEqual([
+      { startIso: '2026-12-01', endIso: '2026-12-31', days: 30, divisor: 30, baseGrossCents: HALF_TIME, amountCents: HALF_TIME },
+    ]);
+    expect(result.grossCents).toBe(cents(66171));
+    expect(result.ssDeductionCents).toBe(cents(5025));
+    expect(result.netCents).toBe(cents(61146));
+  });
+
+  it('November 2026, before the change, still uses the full-time salary for pay and SS', () => {
+    const result = calculatePayrollRun(realCase({ periodMonth: 11 }));
+
+    expect(result.grossCents).toBe(FULL_TIME);
+    expect(result.baseCotizacionCents).toBe(cents(142450));
+    expect(result.ssDeductionCents).toBe(cents(9117));
+  });
+
+  it('a change in a later month leaves the run month untouched', () => {
+    const later = [{ effectiveFrom: null, baseGrossCents: FULL_TIME }, { effectiveFrom: '2027-01-01', baseGrossCents: HALF_TIME }] as const;
+    expect(calculatePayrollRun(realCase({ periodMonth: 11, salaryPeriods: later }))).toEqual(
+      calculatePayrollRun(baseInput({ baseGrossCents: FULL_TIME, altaDate: '2026-07-23', extraPayMode: 'INCLUDE_IN_MONTH', periodMonth: 11 })),
+    );
+  });
+
+  describe('a change in the middle of the month (assumption pending TGSS confirmation)', () => {
+    // Change on 2026-10-16 (31-day month): 15 commercial days at 1.221,00 and
+    // 15 at 661,71, so the month still counts 30 days.
+    const midMonth = [{ effectiveFrom: null, baseGrossCents: FULL_TIME }, { effectiveFrom: '2026-10-16', baseGrossCents: HALF_TIME }] as const;
+
+    it('pays each stretch of the month with its own salary over /30', () => {
+      const result = calculatePayrollRun(realCase({ periodMonth: 10, extraPayMode: 'EXCLUDE', salaryPeriods: midMonth }));
+
+      expect(result.salarySegments.map((segment) => [segment.startIso, segment.endIso, segment.days, segment.amountCents])).toEqual([
+        ['2026-10-01', '2026-10-15', 15, 61050],
+        ['2026-10-16', '2026-10-31', 15, 33086],
+      ]);
+      expect(result.grossCents).toBe(cents(61050 + 33086));
+    });
+
+    it('splits the base de cotización by days between the two tramo-table bases: (1.424,50 x 15 + 785,00 x 15) / 30 = 1.104,75', () => {
+      const result = calculatePayrollRun(realCase({ periodMonth: 10, extraPayMode: 'EXCLUDE', salaryPeriods: midMonth }));
+
+      expect(result.baseCotizacionCents).toBe(cents(110475));
+      // Rows on the blended base: 51,92 + 17,12 + 1,66.
+      expect(result.ssDeductionCents).toBe(cents(5192 + 1712 + 166));
+    });
+
+    it('a partial month with a change counts calendar days per stretch', () => {
+      const result = calculatePayrollRun(
+        realCase({ periodMonth: 10, extraPayMode: 'PRORATE', salaryPeriods: midMonth, bajaDate: '2026-10-20' }),
+      );
+
+      expect(result.salarySegments.map((segment) => segment.days)).toEqual([15, 5]);
+      expect(result.extraSegments.map((segment) => [segment.days, segment.divisor, segment.amountCents])).toEqual([
+        [15, 180, 10175],
+        [5, 180, 1838],
+      ]);
+    });
+  });
+
+  it('a February change on the 15th still adds up to 30 commercial days', () => {
+    const feb = [{ effectiveFrom: null, baseGrossCents: FULL_TIME }, { effectiveFrom: '2026-02-15', baseGrossCents: HALF_TIME }] as const;
+    const result = calculatePayrollRun(baseInput({ salaryPeriods: feb, periodMonth: 2 }));
+
+    expect(result.salarySegments.map((segment) => segment.days)).toEqual([14, 16]);
+  });
+
+  it('a single salary period gives exactly the figures the engine gave before salary periods (every month, every mode)', () => {
+    for (const extraPayMode of ['EXCLUDE', 'PRORATE', 'INCLUDE_IN_MONTH'] as const) {
+      for (let periodMonth = 1; periodMonth <= 12; periodMonth += 1) {
+        const result = calculatePayrollRun(baseInput({ baseGrossCents: FULL_TIME, altaDate: '2026-07-23', periodMonth, extraPayMode }));
+        const devengo = result.prorated ? result.daysWorked : 30;
+        expect(result.grossCents - result.extraCents).toBe(proratedAmount(FULL_TIME, devengo, 30));
+      }
+    }
   });
 });
 

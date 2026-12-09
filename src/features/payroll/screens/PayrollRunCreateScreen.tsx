@@ -29,6 +29,7 @@ export function PayrollRunCreateScreen() {
     rangeError,
     preview,
     ratesWarning,
+    salaryHistoryWarning,
     saving,
     error,
     submit,
@@ -60,7 +61,7 @@ export function PayrollRunCreateScreen() {
       onChangePeriodEndDate={setPeriodEndDate}
       rangeError={rangeError}
       preview={preview}
-      ratesWarning={ratesWarning}
+      ratesWarning={ratesWarning ?? salaryHistoryWarning}
       saving={saving}
       error={error}
       onSubmit={() => void handleSubmit()}
