@@ -120,6 +120,11 @@ export const payrollRuns = sqliteTable(
     // that was never anchored, which a run anchored at 0 is not. A default
     // would erase that distinction on every pre-existing row.
     employerTotalEfectivoCents: integer('employer_total_efectivo_cents'),
+    // The salary and paga extra stretches this run was computed from, one per
+    // salary period in force (JSON array, see `PayrollRunSegment`), so the
+    // receipt can show them without re-reading a history that may change.
+    // Nullable with no default: runs saved before this column have none.
+    segmentsJson: text('segments_json'),
     createdAt: integer('created_at').notNull(),
   },
   (table) => [

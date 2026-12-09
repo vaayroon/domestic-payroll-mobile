@@ -216,7 +216,33 @@ export interface PayrollRun {
    * the "not anchored" signal, never a default.
    */
   readonly employerTotalEfectivoCents: Cents | null;
+  /**
+   * The stretches of salary and paga extra this run was computed from, one per
+   * salary period in force, so the receipt can show them as the run saw them.
+   * `null` for runs saved before this field existed (no backfill), or when the
+   * stored value cannot be read back.
+   */
+  readonly segments: readonly PayrollRunSegment[] | null;
   readonly createdAt: number;
+}
+
+/** Which devengo a `PayrollRunSegment` belongs to. */
+export type PayrollRunSegmentKind = 'SALARIO' | 'PAGA_EXTRA';
+
+/**
+ * One stretch of a run's salary or paga extra, paid at the salary in force on
+ * those dates: `amountCents = baseGrossCents x days / divisor`, rounded once.
+ */
+export interface PayrollRunSegment {
+  readonly kind: PayrollRunSegmentKind;
+  /** ISO `YYYY-MM-DD`, both ends included. A paga extra stretch may lie outside the run month. */
+  readonly startIso: string;
+  readonly endIso: string;
+  readonly days: number;
+  readonly divisor: number;
+  /** Monthly salary in force on those dates. */
+  readonly baseGrossCents: Cents;
+  readonly amountCents: Cents;
 }
 
 /** Fields required to create a new `PayrollRun`. `id`/`createdAt` are assigned by the repository. */
@@ -236,6 +262,7 @@ export interface NewPayrollRun {
   readonly baseCotizacionCents?: Cents | null;
   readonly contractType?: ContractType | null;
   readonly employerTotalEfectivoCents?: Cents | null;
+  readonly segments?: readonly PayrollRunSegment[] | null;
 }
 
 /** A single free-form app-level setting, stored as a string value (e.g. the smoke-screen round-trip key). */

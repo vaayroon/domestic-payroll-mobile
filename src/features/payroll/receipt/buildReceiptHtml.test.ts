@@ -991,3 +991,19 @@ describe('buildReceiptHtml', () => {
     });
   });
 });
+
+describe('buildReceiptHtml: devengos with more than one salary period (S6)', () => {
+  it('prints every stretch as its own devengos row, in order', () => {
+    const lines = [
+      { label: 'Salario base', amount: '661,71 €' },
+      { label: 'Paga extraordinaria del 23/07/2026 al 30/11/2026 (salario 1221,00 €/mes)', amount: '869,30 €' },
+      { label: 'Paga extraordinaria del 01/12/2026 al 31/12/2026 (salario 661,71 €/mes)', amount: '111,48 €' },
+    ];
+    const html = buildReceiptHtml({ ...FAKE_VIEW_MODEL, devengos: lines, totalDevengos: '1642,49 €' });
+
+    const rows = lines.map((line) => `<tr><td>${line.label}</td><td class="amount">${line.amount}</td></tr>`);
+    const positions = rows.map((row) => html.indexOf(row));
+    expect(positions.every((position) => position >= 0)).toBe(true);
+    expect([...positions].sort((a, b) => a - b)).toEqual(positions);
+  });
+});

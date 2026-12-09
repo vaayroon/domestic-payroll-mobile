@@ -11,8 +11,8 @@
 
 import { formatEuros } from '../screens/formatEuros';
 import { formatSpanishDate, formatSpanishMonthYear } from '../formatSpanishDate';
-import type { ContractType, Employee, Employer, PayrollRun } from '@/types';
-import { type Cents, multiplyByRatio, subtractCents } from '@/types/money';
+import type { ContractType, Employee, Employer, PayrollRun, PayrollRunSegment } from '@/types';
+import { addCents, type Cents, cents, multiplyByRatio, subtractCents } from '@/types/money';
 
 import {
   computeEmployerSsFromBase,
@@ -76,6 +76,78 @@ function formatNegativeEuros(magnitude: Cents): string {
 /** Extracts the 1-based day-of-month from an ISO `'YYYY-MM-DD'` string. */
 function dayOfMonth(iso: string): number {
   return Number(iso.split('-')[2]);
+}
+
+const SALARIO_BASE = 'Salario base';
+const PRORRATA_PAGAS = 'Prorrata pagas extraordinarias';
+const PAGA_EXTRAORDINARIA = 'Paga extraordinaria';
+
+/** `'2026-07-23'` -> `'23/07/2026'`. */
+function formatDmy(iso: string): string {
+  const [year, month, day] = iso.split('-');
+  return `${day}/${month}/${year}`;
+}
+
+function sumAmounts(segments: readonly PayrollRunSegment[]): Cents {
+  return segments.reduce((total, segment) => addCents(total, segment.amountCents), cents(0));
+}
+
+function isInsideRunMonth(run: PayrollRun, iso: string): boolean {
+  const [year, month] = iso.split('-').map(Number);
+  return year === run.periodYear && month === run.periodMonth;
+}
+
+/**
+ * Devengos lines (S6). A run paid at one salary prints the two lines it always
+ * printed, `Salario base` and `Prorrata pagas extraordinarias` (the second only
+ * when there is any extra). Only when the run's salary or paga extra spans
+ * more than one salary period does that devengo get one line per stretch,
+ * naming its dates and the salary in force, so the reader can redo each
+ * amount; the totals below the lines stay as they are.
+ *
+ * Stretches inside the run month are named by day ("del día 1 al 15"); a paga
+ * extra paid in the month accrues over the semester, so its stretches carry
+ * full dates and the label `Paga extraordinaria`.
+ *
+ * The stored segments are only trusted when they add up to the run's own
+ * totals; otherwise the run prints its totals as before, never half a
+ * breakdown.
+ */
+function buildDevengos(run: PayrollRun): ReceiptLineItem[] {
+  const salarioBaseCents = subtractCents(run.grossCents, run.extraCents);
+  const single: ReceiptLineItem[] = [{ label: SALARIO_BASE, amount: formatEuros(salarioBaseCents) }];
+  if (run.extraCents > 0) {
+    single.push({ label: PRORRATA_PAGAS, amount: formatEuros(run.extraCents) });
+  }
+
+  const segments = run.segments ?? [];
+  const salary = segments.filter((segment) => segment.kind === 'SALARIO');
+  const extra = segments.filter((segment) => segment.kind === 'PAGA_EXTRA');
+  const addsUp = sumAmounts(salary) === salarioBaseCents && sumAmounts(extra) === run.extraCents;
+  if (run.segments === null || !addsUp || (salary.length <= 1 && extra.length <= 1)) {
+    return single;
+  }
+
+  const salaryNote = (segment: PayrollRunSegment): string => `(salario ${formatEuros(segment.baseGrossCents)}/mes)`;
+  const byDay = (segment: PayrollRunSegment): string => `del día ${dayOfMonth(segment.startIso)} al ${dayOfMonth(segment.endIso)}`;
+
+  const salaryLines: ReceiptLineItem[] =
+    salary.length > 1
+      ? salary.map((segment) => ({ label: `${SALARIO_BASE} ${byDay(segment)} ${salaryNote(segment)}`, amount: formatEuros(segment.amountCents) }))
+      : [single[0] as ReceiptLineItem];
+
+  if (extra.length <= 1) {
+    return run.extraCents > 0 ? [...salaryLines, single[1] as ReceiptLineItem] : salaryLines;
+  }
+
+  const accruesOverSemester = extra.some((segment) => !isInsideRunMonth(run, segment.startIso) || !isInsideRunMonth(run, segment.endIso));
+  const extraLines = extra.map((segment) => ({
+    label: accruesOverSemester
+      ? `${PAGA_EXTRAORDINARIA} del ${formatDmy(segment.startIso)} al ${formatDmy(segment.endIso)} ${salaryNote(segment)}`
+      : `${PRORRATA_PAGAS} ${byDay(segment)} ${salaryNote(segment)}`,
+    amount: formatEuros(segment.amountCents),
+  }));
+  return [...salaryLines, ...extraLines];
 }
 
 /**
@@ -505,12 +577,7 @@ function buildEmpleadorCotizacion(
 export function buildReceiptViewModel(input: BuildReceiptViewModelInput): ReceiptViewModel {
   const { run, employee, employer, issuedOnIso, ratesConfig, employerSignatureBase64 } = input;
 
-  const salarioBaseCents = subtractCents(run.grossCents, run.extraCents);
-
-  const devengos: ReceiptLineItem[] = [{ label: 'Salario base', amount: formatEuros(salarioBaseCents) }];
-  if (run.extraCents > 0) {
-    devengos.push({ label: 'Prorrata pagas extraordinarias', amount: formatEuros(run.extraCents) });
-  }
+  const devengos = buildDevengos(run);
 
   const deducciones: ReceiptLineItem[] = [
     { label: 'Cuota Seguridad Social (persona trabajadora)', amount: formatEuros(run.ssDeductionCents) },

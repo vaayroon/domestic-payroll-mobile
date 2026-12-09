@@ -59,6 +59,7 @@ function runFixture(id: string, periodMonth: number): PayrollRun {
     baseCotizacionCents: null,
     contractType: null,
     employerTotalEfectivoCents: null,
+    segments: null,
     createdAt: 0,
   };
 }

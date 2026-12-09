@@ -69,6 +69,7 @@ function runFixture(overrides: Partial<PayrollRun>): PayrollRun {
     baseCotizacionCents: null,
     contractType: null,
     employerTotalEfectivoCents: null,
+    segments: null,
     createdAt: 0,
     ...overrides,
   };

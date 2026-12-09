@@ -55,6 +55,7 @@ const FAKE_RUN: PayrollRun = {
   baseCotizacionCents: null,
   contractType: null,
   employerTotalEfectivoCents: null,
+  segments: null,
   createdAt: 0,
 };
 

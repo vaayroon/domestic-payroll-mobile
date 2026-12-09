@@ -48,6 +48,7 @@ const FAKE_RUN: PayrollRun = {
   baseCotizacionCents: null,
   contractType: null,
   employerTotalEfectivoCents: null,
+  segments: null,
   createdAt: 1_700_000_000_000,
 };
 
@@ -1603,5 +1604,100 @@ describe('buildReceiptViewModel', () => {
         expect(vm.trabajador.grupoCotizacion).toBe('7');
       });
     });
+  });
+});
+
+describe('buildReceiptViewModel: devengos with more than one salary period (S6)', () => {
+  // The real December 2026 case: 1.221,00 until 2026-11-30, 661,71 from
+  // 2026-12-01, paga extra of December in the month (alta 2026-07-23).
+  const halfTimeEmployee: Employee = makeEmployee({ employerId: FAKE_EMPLOYER.id, baseGrossCents: cents(66171), altaDate: '2026-07-23' });
+  const december: PayrollRun = {
+    ...FAKE_RUN,
+    periodMonth: 12,
+    grossCents: cents(164249),
+    ssDeductionCents: cents(5025),
+    netCents: cents(159224),
+    extraCents: cents(98078),
+    daysWorked: 31,
+    daysInMonth: 31,
+    periodStartDate: '2026-12-01',
+    periodEndDate: '2026-12-31',
+    baseCotizacionCents: cents(78500),
+    contractType: 'INDEFINIDO',
+    employerTotalEfectivoCents: cents(17483),
+    segments: [
+      { kind: 'SALARIO', startIso: '2026-12-01', endIso: '2026-12-31', days: 30, divisor: 30, baseGrossCents: cents(66171), amountCents: cents(66171) },
+      { kind: 'PAGA_EXTRA', startIso: '2026-07-23', endIso: '2026-11-30', days: 131, divisor: 184, baseGrossCents: cents(122100), amountCents: cents(86930) },
+      { kind: 'PAGA_EXTRA', startIso: '2026-12-01', endIso: '2026-12-31', days: 31, divisor: 184, baseGrossCents: cents(66171), amountCents: cents(11148) },
+    ],
+  };
+  const devengosOf = (run: PayrollRun) =>
+    buildReceiptViewModel({
+      run,
+      employee: halfTimeEmployee,
+      employer: FAKE_EMPLOYER,
+      issuedOnIso: '2026-12-31',
+      ratesConfig: RATES_2026,
+      employerSignatureBase64: null,
+    });
+
+  it('December 2026: one line per paga extra stretch, each with its dates and the salary in force, in Spanish', () => {
+    const vm = devengosOf(december);
+
+    expect(vm.devengos).toEqual([
+      { label: 'Salario base', amount: `661,71${NBSP}€` },
+      { label: `Paga extraordinaria del 23/07/2026 al 30/11/2026 (salario 1221,00${NBSP}€/mes)`, amount: `869,30${NBSP}€` },
+      { label: `Paga extraordinaria del 01/12/2026 al 31/12/2026 (salario 661,71${NBSP}€/mes)`, amount: `111,48${NBSP}€` },
+    ]);
+    expect(vm.totalDevengos).toBe(`1642,49${NBSP}€`);
+    expect(vm.liquidoTotal).toBe(`1592,24${NBSP}€`);
+  });
+
+  it('a salary change inside the month: one salario base line per stretch, with its days', () => {
+    // 2026-10-16 change, PRORATE: segments as the engine computes them.
+    const october: PayrollRun = {
+      ...december,
+      periodMonth: 10,
+      grossCents: cents(94136 + 10175 + 1838),
+      extraCents: cents(10175 + 1838),
+      segments: [
+        { kind: 'SALARIO', startIso: '2026-10-01', endIso: '2026-10-15', days: 15, divisor: 30, baseGrossCents: cents(122100), amountCents: cents(61050) },
+        { kind: 'SALARIO', startIso: '2026-10-16', endIso: '2026-10-31', days: 15, divisor: 30, baseGrossCents: cents(66171), amountCents: cents(33086) },
+        { kind: 'PAGA_EXTRA', startIso: '2026-10-01', endIso: '2026-10-15', days: 15, divisor: 180, baseGrossCents: cents(122100), amountCents: cents(10175) },
+        { kind: 'PAGA_EXTRA', startIso: '2026-10-16', endIso: '2026-10-31', days: 15, divisor: 180, baseGrossCents: cents(66171), amountCents: cents(1838) },
+      ],
+    };
+
+    expect(devengosOf(october).devengos).toEqual([
+      { label: `Salario base del día 1 al 15 (salario 1221,00${NBSP}€/mes)`, amount: `610,50${NBSP}€` },
+      { label: `Salario base del día 16 al 31 (salario 661,71${NBSP}€/mes)`, amount: `330,86${NBSP}€` },
+      { label: `Prorrata pagas extraordinarias del día 1 al 15 (salario 1221,00${NBSP}€/mes)`, amount: `101,75${NBSP}€` },
+      { label: `Prorrata pagas extraordinarias del día 16 al 31 (salario 661,71${NBSP}€/mes)`, amount: `18,38${NBSP}€` },
+    ]);
+  });
+
+  it('a single salary period keeps today\'s two lines exactly', () => {
+    const november: PayrollRun = {
+      ...FAKE_RUN,
+      segments: [
+        { kind: 'SALARIO', startIso: '2026-06-01', endIso: '2026-06-30', days: 30, divisor: 30, baseGrossCents: cents(90000), amountCents: cents(90000) },
+        { kind: 'PAGA_EXTRA', startIso: '2026-06-01', endIso: '2026-06-30', days: 30, divisor: 180, baseGrossCents: cents(90000), amountCents: cents(15000) },
+      ],
+    };
+
+    expect(devengosOf(november).devengos).toEqual(devengosOf({ ...FAKE_RUN, segments: null }).devengos);
+    expect(devengosOf(november).devengos).toEqual([
+      { label: 'Salario base', amount: `900,00${NBSP}€` },
+      { label: 'Prorrata pagas extraordinarias', amount: `150,00${NBSP}€` },
+    ]);
+  });
+
+  it('segments that do not add up to the saved totals are ignored: the run prints its totals only', () => {
+    const tampered: PayrollRun = { ...december, extraCents: cents(98079), grossCents: cents(164250) };
+
+    expect(devengosOf(tampered).devengos).toEqual([
+      { label: 'Salario base', amount: `661,71${NBSP}€` },
+      { label: 'Prorrata pagas extraordinarias', amount: `980,79${NBSP}€` },
+    ]);
   });
 });

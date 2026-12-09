@@ -130,6 +130,12 @@ describe('usePayrollRunForm with a salary history (S5, S8)', () => {
       netCents: 159224,
       baseCotizacionCents: 78500,
       employerTotalEfectivoCents: 17483,
+      // What the receipt will show (S6): one salary stretch, two paga extra stretches.
+      segments: [
+        { kind: 'SALARIO', startIso: '2026-12-01', endIso: '2026-12-31', days: 30, divisor: 30, baseGrossCents: 66171, amountCents: 66171 },
+        { kind: 'PAGA_EXTRA', startIso: '2026-07-23', endIso: '2026-11-30', days: 131, divisor: 184, baseGrossCents: 122100, amountCents: 86930 },
+        { kind: 'PAGA_EXTRA', startIso: '2026-12-01', endIso: '2026-12-31', days: 31, divisor: 184, baseGrossCents: 66171, amountCents: 11148 },
+      ],
     });
   });
 
@@ -208,6 +214,8 @@ describe('usePayrollRunForm', () => {
       baseCotizacionCents: cents(97000),
       contractType: FAKE_EMPLOYEE.contractType,
       employerTotalEfectivoCents: cents(21603),
+      // One salary stretch for the whole month, no paga extra (EXCLUDE).
+      segments: [{ kind: 'SALARIO', ...harness.current.preview?.salarySegments[0] }],
     });
     expect(harness.current.error).toBeNull();
   });
@@ -259,6 +267,7 @@ describe('usePayrollRunForm', () => {
         baseCotizacionCents: null,
         contractType: null,
         employerTotalEfectivoCents: null,
+        segments: null,
         createdAt: 0,
       },
     ]);

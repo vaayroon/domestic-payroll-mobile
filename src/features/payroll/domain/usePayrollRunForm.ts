@@ -278,6 +278,10 @@ export function usePayrollRunForm(): UsePayrollRunFormResult {
         baseCotizacionCents: result.baseCotizacionCents,
         contractType: result.contractType,
         employerTotalEfectivoCents: result.employerTotalEfectivoCents,
+        segments: [
+          ...result.salarySegments.map((segment) => ({ kind: 'SALARIO' as const, ...segment })),
+          ...result.extraSegments.map((segment) => ({ kind: 'PAGA_EXTRA' as const, ...segment })),
+        ],
       });
       return true;
     } catch (caught) {

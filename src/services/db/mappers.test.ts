@@ -10,6 +10,7 @@ import {
   payrollRunRowToDomain,
 } from './mappers';
 import type { EmployeeRow, EmployerRow, PayrollRunRow } from './schema';
+import type { PayrollRunSegment } from '@/types';
 
 describe('employerRowToDomain / employerInsertFromNew', () => {
   const row: EmployerRow = {
@@ -293,8 +294,49 @@ describe('payrollRunRowToDomain / payrollRunInsertFromNew', () => {
     baseCotizacionCents: null,
     contractType: null,
     employerTotalEfectivoCents: null,
+    segmentsJson: null,
     createdAt: 1_700_000_000_000,
   };
+
+  describe('segments (S6)', () => {
+    const decemberSegments: PayrollRunSegment[] = [
+      { kind: 'SALARIO', startIso: '2026-12-01', endIso: '2026-12-31', days: 30, divisor: 30, baseGrossCents: cents(66171), amountCents: cents(66171) },
+      { kind: 'PAGA_EXTRA', startIso: '2026-07-23', endIso: '2026-11-30', days: 131, divisor: 184, baseGrossCents: cents(122100), amountCents: cents(86930) },
+      { kind: 'PAGA_EXTRA', startIso: '2026-12-01', endIso: '2026-12-31', days: 31, divisor: 184, baseGrossCents: cents(66171), amountCents: cents(11148) },
+    ];
+
+    it('round-trips the segments through the stored JSON', () => {
+      const insertRow = payrollRunInsertFromNew(
+        { employeeId: 'employee-1', periodYear: 2026, periodMonth: 12, grossCents: cents(164249), ssDeductionCents: cents(5025), netCents: cents(159224), extraCents: cents(98078), daysWorked: 31, daysInMonth: 31, segments: decemberSegments },
+        'run-12',
+        1,
+      );
+
+      expect(payrollRunRowToDomain({ ...row, segmentsJson: insertRow.segmentsJson ?? null }).segments).toEqual(decemberSegments);
+    });
+
+    it('stores null when the run has no segments, and a legacy row reads back as null', () => {
+      const insertRow = payrollRunInsertFromNew(
+        { employeeId: 'employee-1', periodYear: 2026, periodMonth: 6, grossCents: cents(1), ssDeductionCents: cents(0), netCents: cents(1), extraCents: cents(0), daysWorked: 30, daysInMonth: 30 },
+        'run-6',
+        1,
+      );
+
+      expect(insertRow.segmentsJson).toBeNull();
+      expect(payrollRunRowToDomain(row).segments).toBeNull();
+    });
+
+    it.each([
+      ['not JSON', '{oops'],
+      ['not an array', '{"kind":"SALARIO"}'],
+      ['an unknown kind', '[{"kind":"BONUS","startIso":"2026-12-01","endIso":"2026-12-31","days":30,"divisor":30,"baseGrossCents":1,"amountCents":1}]'],
+      ['a fractional amount', '[{"kind":"SALARIO","startIso":"2026-12-01","endIso":"2026-12-31","days":30,"divisor":30,"baseGrossCents":1,"amountCents":1.5}]'],
+      ['a zero divisor', '[{"kind":"SALARIO","startIso":"2026-12-01","endIso":"2026-12-31","days":30,"divisor":0,"baseGrossCents":1,"amountCents":1}]'],
+      ['a malformed date', '[{"kind":"SALARIO","startIso":"1/12/2026","endIso":"2026-12-31","days":30,"divisor":30,"baseGrossCents":1,"amountCents":1}]'],
+    ])('reads %s as no segments, never as half a breakdown', (_label, json) => {
+      expect(payrollRunRowToDomain({ ...row, segmentsJson: json }).segments).toBeNull();
+    });
+  });
 
   it('brands all four money fields as Cents', () => {
     const domain = payrollRunRowToDomain(row);
@@ -344,6 +386,7 @@ describe('payrollRunRowToDomain / payrollRunInsertFromNew', () => {
       baseCotizacionCents: null,
       contractType: null,
       employerTotalEfectivoCents: null,
+      segmentsJson: null,
       createdAt: 1_700_000_000_000,
     });
   });

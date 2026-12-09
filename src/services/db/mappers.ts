@@ -19,6 +19,7 @@ import type {
   NewPayrollRun,
   NewSalaryPeriod,
   PayrollRun,
+  PayrollRunSegment,
   SalaryPeriod,
 } from '@/types/domain';
 
@@ -204,8 +205,58 @@ export function payrollRunRowToDomain(row: PayrollRunRow): PayrollRun {
     baseCotizacionCents: row.baseCotizacionCents === null ? null : cents(row.baseCotizacionCents),
     contractType: toContractTypeOrNull(row.contractType),
     employerTotalEfectivoCents: row.employerTotalEfectivoCents === null ? null : cents(row.employerTotalEfectivoCents),
+    segments: parsePayrollRunSegments(row.segmentsJson),
     createdAt: row.createdAt,
   };
+}
+
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+function isNonNegativeInteger(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0;
+}
+
+function toPayrollRunSegment(value: unknown): PayrollRunSegment | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const { kind, startIso, endIso, days, divisor, baseGrossCents, amountCents } = value as Record<string, unknown>;
+  if (kind !== 'SALARIO' && kind !== 'PAGA_EXTRA') return null;
+  if (typeof startIso !== 'string' || !ISO_DATE.test(startIso) || typeof endIso !== 'string' || !ISO_DATE.test(endIso)) return null;
+  if (!isNonNegativeInteger(days) || !isNonNegativeInteger(divisor) || divisor === 0) return null;
+  if (!isNonNegativeInteger(baseGrossCents) || !isNonNegativeInteger(amountCents)) return null;
+  return { kind, startIso, endIso, days, divisor, baseGrossCents: cents(baseGrossCents), amountCents: cents(amountCents) };
+}
+
+/**
+ * Reads the stored segments back. Anything that is not a well-formed array of
+ * segments reads as `null`, the same as a run saved before the column existed:
+ * the receipt then prints the run's totals only, never half a breakdown.
+ */
+export function parsePayrollRunSegments(json: string | null): readonly PayrollRunSegment[] | null {
+  if (json === null) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(json);
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(parsed)) return null;
+  const segments = parsed.map(toPayrollRunSegment);
+  return segments.every((segment): segment is PayrollRunSegment => segment !== null) ? segments : null;
+}
+
+function serializePayrollRunSegments(segments: readonly PayrollRunSegment[] | null | undefined): string | null {
+  if (segments === undefined || segments === null) return null;
+  return JSON.stringify(
+    segments.map(({ kind, startIso, endIso, days, divisor, baseGrossCents, amountCents }) => ({
+      kind,
+      startIso,
+      endIso,
+      days,
+      divisor,
+      baseGrossCents: unbrand(baseGrossCents),
+      amountCents: unbrand(amountCents),
+    })),
+  );
 }
 
 export function payrollRunInsertFromNew(input: NewPayrollRun, id: string, createdAt: number): PayrollRunInsertRow {
@@ -232,6 +283,7 @@ export function payrollRunInsertFromNew(input: NewPayrollRun, id: string, create
     baseCotizacionCents: baseCotizacionCents === null ? null : unbrand(baseCotizacionCents),
     contractType: input.contractType ?? null,
     employerTotalEfectivoCents: employerTotalEfectivoCents === null ? null : unbrand(employerTotalEfectivoCents),
+    segmentsJson: serializePayrollRunSegments(input.segments),
     createdAt,
   };
 }
