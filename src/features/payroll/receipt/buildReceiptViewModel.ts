@@ -122,24 +122,14 @@ function resolveCotizacionInputs(run: PayrollRun, employee: Employee, ratesConfi
 
 /**
  * Per-contingency breakdown of the worker's SS cuota (contingencias comunes /
- * desempleo / MEI), reconciled to the persisted `ssDeductionCents` via
- * residual-on-largest-line (design "Cuota reconciliation"): the two smaller
- * components (desempleo, MEI) are computed with the SAME proration ratio the
- * engine used, then contingencias comunes absorbs whatever residual remains
- * so the column always foots exactly to the authoritative persisted total --
- * never independently re-rounded into a ±1-2 cent drift.
- *
- * The residual is meant to be a ROUNDING reconciliation, at most a cent or two.
- * It used to do double duty, silently absorbing base drift as well -- an
- * arbitrary amount. An ANCHORED run no longer has that problem for the BASE:
- * the rows and the persisted total are computed from the same base.
+ * desempleo / MEI), printed exactly as `computeWorkerSsFromBase` rounds each
+ * row: one `multiplyByRatio` of `base x tipo x días / 30` per row, the way the
+ * TGSS liquidates them. Every row therefore multiplies out from the tipo
+ * printed beside it, and no row absorbs a residual.
  *
  * Called ONLY for a run whose worker cuota verifies (see
- * `resolveWorkerDesglose`). That precondition is what keeps the residual a
- * rounding residual: the persisted total then equals the single-rounded
- * `base x (cc + desempleo + MEI)` over the same days, while desempleo and MEI
- * are each single-rounded from that same base, so contingencias comunes lands
- * within a cent of its own `base x cc` and never below zero.
+ * `resolveWorkerDesglose`). The persisted `ssDeductionCents` is then the exact
+ * sum of these same rounded rows, so the column foots to it by construction.
  */
 function computeDeduccionesDesglose(
   run: PayrollRun,
@@ -153,9 +143,7 @@ function computeDeduccionesDesglose(
   const desempleoPer10000 = ratesConfig.worker.desempleoPer10000[contractType];
   const meiPer10000 = ratesConfig.worker.meiPer10000;
 
-  const desempleoCuotaCents = multiplyByRatio(baseCotizacionCents, desempleoPer10000 * ssDaysWorked, 10000 * SS_DIVISOR);
-  const meiCuotaCents = multiplyByRatio(baseCotizacionCents, meiPer10000 * ssDaysWorked, 10000 * SS_DIVISOR);
-  const contingenciasComunesCuotaCents = subtractCents(subtractCents(run.ssDeductionCents, desempleoCuotaCents), meiCuotaCents);
+  const workerSs = computeWorkerSsFromBase(ratesConfig, baseCotizacionCents, ssDaysWorked, contractType);
 
   // Operative base for the period: baseCotización prorated by the SAME
   // ssDaysWorked/SS_DIVISOR ratio used for the cuotas above, so basePeriodo
@@ -172,21 +160,21 @@ function computeDeduccionesDesglose(
       baseMensual: baseMensualDisplay,
       basePeriodo: basePeriodoDisplay,
       tipo: formatRatePercent(ratesConfig.worker.ccPer10000),
-      cuota: formatEuros(contingenciasComunesCuotaCents),
+      cuota: formatEuros(workerSs.contingenciasComunesCents),
     },
     {
       concepto: 'Desempleo',
       baseMensual: baseMensualDisplay,
       basePeriodo: basePeriodoDisplay,
       tipo: formatRatePercent(desempleoPer10000),
-      cuota: formatEuros(desempleoCuotaCents),
+      cuota: formatEuros(workerSs.desempleoCents),
     },
     {
       concepto: 'MEI (Mecanismo de Equidad Intergeneracional)',
       baseMensual: baseMensualDisplay,
       basePeriodo: basePeriodoDisplay,
       tipo: formatRatePercent(meiPer10000),
-      cuota: formatEuros(meiCuotaCents),
+      cuota: formatEuros(workerSs.meiCents),
     },
   ];
 }
@@ -251,17 +239,15 @@ function resolveWorkerCuotaStatus(
  * `deducciones` line. Rule: the rows are printed only when the worker cuota
  * VERIFIES against the base and rates they would be printed from.
  *
- * Why withhold instead of clamping contingencias comunes at zero: that row is
- * the residual `persisted cuota - desempleo - MEI`. When the worker cuota does
- * not verify, the persisted total and the base the rows are computed from do
- * not belong to the same period (a pre-anchor run reprinted after a salary
- * edit, a worker rate corrected for an already-run year, a hand-typed legacy
- * cuota, a zero cuota). The residual then absorbs an arbitrary difference: a
- * NEGATIVE row is only the visible extreme, and a clamped or merely positive
- * one is just as wrong, beside a tipo that no longer multiplies out to it. A
- * document that goes to a person must not print a breakdown it cannot stand
- * behind, so the receipt prints the authoritative persisted total as one line,
- * the same way the employer block is withheld behind its note.
+ * Why withhold: when the worker cuota does not verify, the persisted total and
+ * the base the rows are computed from do not belong to the same period (a
+ * pre-anchor run reprinted after a salary edit, a worker rate corrected for an
+ * already-run year, a hand-typed legacy cuota, a zero cuota, or a run saved
+ * before the worker rows were rounded one by one). Rows recomputed from that
+ * base would not foot to the persisted total printed under them. A document
+ * that goes to a person must not print a breakdown it cannot stand behind, so
+ * the receipt prints the authoritative persisted total as one line, the same
+ * way the employer block is withheld behind its note.
  *
  * The gate is the worker half of the detector only. A run whose EMPLOYER
  * anchor alone drifts (rule 5) keeps its worker rows: the worker cuota still
@@ -319,7 +305,7 @@ function resolveWorkerDesglose(
  * the worker check alone and the full blind spot it has always had.
  *
  * Those two residuals are not a weakness of the employer side specifically.
- * `run.ssDeductionCents` is one rounded scalar over a SUMMED rate, so the
+ * `run.ssDeductionCents` is one scalar, the sum of three rounded rows, so the
  * worker comparison above is limited the same way and always has been; it is
  * spelled out here rather than beside it only because this is where a reader
  * asks the question.

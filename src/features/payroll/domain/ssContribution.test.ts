@@ -112,8 +112,9 @@ describe('computeWorkerSs', () => {
 
   it('July partial month (9/30 días de alta), TEMPORAL', () => {
     const result = computeWorkerSs(RATES_2026, FAKE_BASE_GROSS, 9, 'TEMPORAL');
-    // 27,56 EUR: independently-derived TEMPORAL 9/30 figure (142450 x 645 x 9 / 300000 = 2756,4075 -> 2756).
-    expect(result.proratedWorkerSsCents).toBe(cents(2756));
+    // 27,57 EUR: per-row TEMPORAL 9/30 figure, CC 20,09 + desempleo 6,84 + MEI 0,64.
+    // The superseded single rounding on the summed rate gave 27,56.
+    expect(result.proratedWorkerSsCents).toBe(cents(2757));
   });
 
   it('zero days worked prorates to zero, no throw', () => {
@@ -138,6 +139,43 @@ describe('computeWorkerSs', () => {
     expect(result.baseCotizacionCents).toBe(cents(510120));
     // 326,48 EUR: independently-derived cuota on the capped tope base 5.101,20 at 6,40% (510120 x 640 / 10000 = 32647,68 -> 32648).
     expect(result.fullMonthWorkerSsCents).toBe(cents(32648));
+  });
+});
+
+describe('computeWorkerSsFromBase: per-component rounding (TGSS Import@ss)', () => {
+  // Official Import@ss figures, base 785,00 (tramo 4º), INDEFINIDO, full month.
+  const BASE_785 = cents(78500);
+
+  it('rounds each worker row on its own: CC 36,90, desempleo 12,17, MEI 1,18', () => {
+    const r = computeWorkerSsFromBase(RATES_2026, BASE_785, 30, 'INDEFINIDO');
+    expect(r.contingenciasComunesCents).toBe(cents(3690));
+    expect(r.desempleoCents).toBe(cents(1217));
+    expect(r.meiCents).toBe(cents(118));
+  });
+
+  it('the worker total is the exact sum of the rounded rows: 50,25, not the single-rounded 50,24', () => {
+    const r = computeWorkerSsFromBase(RATES_2026, BASE_785, 30, 'INDEFINIDO');
+    expect(r.proratedWorkerSsCents).toBe(cents(5025));
+    expect(r.fullMonthWorkerSsCents).toBe(cents(5025));
+    expect(r.proratedWorkerSsCents).toBe(r.contingenciasComunesCents + r.desempleoCents + r.meiCents);
+    // The superseded single rounding on the summed rate, kept as a drift lock.
+    expect(multiplyByRatio(BASE_785, workerTotalRatePer10000(RATES_2026.worker, 'INDEFINIDO'), 10000)).toBe(5024);
+  });
+
+  it('reconciles with the employer side to the official TGSS cuota total 225,08 (nominal 297,93)', () => {
+    const worker = computeWorkerSsFromBase(RATES_2026, BASE_785, 30, 'INDEFINIDO');
+    const employer = computeEmployerSsFromBase(RATES_2026, BASE_785, 30, 'INDEFINIDO');
+    expect(employer.totalEfectivoCents).toBe(cents(17483));
+    expect(worker.proratedWorkerSsCents + employer.totalEfectivoCents).toBe(22508);
+    expect(worker.proratedWorkerSsCents + employer.totalNominalCents).toBe(29793);
+  });
+
+  it('each prorated row is ONE multiplyByRatio of base x rate x days / 30', () => {
+    const r = computeWorkerSsFromBase(RATES_2026, cents(142450), 9, 'INDEFINIDO');
+    expect(r.contingenciasComunesCents).toBe(multiplyByRatio(cents(142450), 470 * 9, 10000 * 30));
+    expect(r.desempleoCents).toBe(multiplyByRatio(cents(142450), 155 * 9, 10000 * 30));
+    expect(r.meiCents).toBe(multiplyByRatio(cents(142450), 15 * 9, 10000 * 30));
+    expect(r.proratedWorkerSsCents).toBe(cents(2735));
   });
 });
 

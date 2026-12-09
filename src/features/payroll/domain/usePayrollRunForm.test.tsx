@@ -13,7 +13,7 @@
  *
  * SS math reference (base gross 900,00 EUR, INDEFINIDO, full month): retribución
  * = 900,00 x14/12 = 1.050,00 -> tramo 5 (877,01-1.061,00) -> base 970,00;
- * cuota = 970,00 x 6,40% = 62,08 EUR (6208 cents). Net = 900,00 - 62,08 = 837,92.
+ * cuota = 45,59 + 15,04 + 1,46 = 62,09 EUR (6209 cents, rows rounded one by one). Net = 900,00 - 62,09 = 837,91.
  */
 
 import { act, create } from 'react-test-renderer';
@@ -89,8 +89,8 @@ describe('usePayrollRunForm', () => {
     expect(harness.current.ratesWarning).toBeNull();
     expect(harness.current.preview).not.toBeNull();
     expect(harness.current.preview?.grossCents).toBe(cents(90000));
-    expect(harness.current.preview?.ssDeductionCents).toBe(cents(6208));
-    expect(harness.current.preview?.netCents).toBe(cents(83792));
+    expect(harness.current.preview?.ssDeductionCents).toBe(cents(6209));
+    expect(harness.current.preview?.netCents).toBe(cents(83791));
     expect(harness.current.preview?.prorated).toBe(false);
   });
 
@@ -110,15 +110,15 @@ describe('usePayrollRunForm', () => {
       periodYear: harness.current.periodYear,
       periodMonth: harness.current.periodMonth,
       grossCents: cents(90000),
-      ssDeductionCents: cents(6208),
-      netCents: cents(83792),
+      ssDeductionCents: cents(6209),
+      netCents: cents(83791),
       prorated: false,
       extraCents: harness.current.preview?.extraCents,
       daysWorked: harness.current.preview?.daysWorked,
       daysInMonth: harness.current.preview?.daysInMonth,
       periodStartDate: harness.current.periodStartDate,
       periodEndDate: harness.current.periodEndDate,
-      // Cotización anchors: 970,00 EUR is the tramo base behind the 62,08 EUR
+      // Cotización anchors: 970,00 EUR is the tramo base behind the 62,09 EUR
       // cuota above (97000 x 640/10000), so the run records the very inputs
       // its own figures came from -- plus the employer cuota efectiva those
       // same inputs produce (306,04 nominal - 45,78 - 44,23).
@@ -146,7 +146,7 @@ describe('usePayrollRunForm', () => {
       expect.objectContaining({
         contractType: 'TEMPORAL',
         baseCotizacionCents: cents(97000), // same tramo base; only the rate differs
-        ssDeductionCents: cents(6257), // 6,45 % x 970,00, distinct from the INDEFINIDO 62,08
+        ssDeductionCents: cents(6257), // 6,45 % x 970,00, distinct from the INDEFINIDO 62,09
         employerTotalEfectivoCents: cents(21836), // the 6,70 % desempleo variant, not the INDEFINIDO 216,03
       }),
     );

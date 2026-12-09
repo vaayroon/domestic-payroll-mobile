@@ -399,13 +399,14 @@ describe('buildReceiptViewModel', () => {
   describe('worker deduction breakdown by contingency (Scenarios 17, 18)', () => {
     // baseGrossCents=90000 (900,00€) INDEFINIDO full month => retribución
     // 105000 -> tramo 5 (877,01-1.061,00) -> baseCotizacionCents=97000
-    // (970,00€); full-month cuota = 970,00 x 6,40% = 62,08€ = 6208 cents
-    // (same numbers as engine.test.ts's "full month" proof).
+    // (970,00€); full-month cuota = 45,59 + 15,04 + 1,46 = 62,09€ = 6209
+    // cents, each row rounded on its own (same numbers as engine.test.ts's
+    // "full month" proof).
     const fullMonthRun: PayrollRun = {
       ...FAKE_RUN,
       grossCents: cents(90000),
-      ssDeductionCents: cents(6208),
-      netCents: cents(90000 - 6208),
+      ssDeductionCents: cents(6209),
+      netCents: cents(90000 - 6209),
       extraCents: cents(0),
       prorated: false,
       daysWorked: 30,
@@ -442,7 +443,7 @@ describe('buildReceiptViewModel', () => {
       expect(mei?.tipo).toBe('0,15 %');
     });
 
-    it('sums exactly to the persisted ssDeductionCents via residual-on-largest-line (Scenario 17)', () => {
+    it('sums exactly to the persisted ssDeductionCents, the sum of the rounded rows (Scenario 17)', () => {
       const vm = buildReceiptViewModel({
         run: fullMonthRun,
         employee: FAKE_EMPLOYEE,
@@ -457,10 +458,10 @@ describe('buildReceiptViewModel', () => {
       const sumCents = vm.deduccionesDesglose.reduce((total, row) => total + parseEuros(row.cuota), 0);
 
       expect(sumCents).toBe(fullMonthRun.ssDeductionCents);
-      expect(vm.totalDeducciones).toBe(`62,08${NBSP}€`);
+      expect(vm.totalDeducciones).toBe(`62,09${NBSP}€`);
     });
 
-    it('demonstrates the residual reconciliation: naive independent rounding of all three rows would NOT foot to ssDeductionCents (off by one cent), but the actual breakdown does', () => {
+    it('prints each row as its own rounded figure, with no residual: CC is exactly 4,70 % x 970,00 = 45,59', () => {
       const vm = buildReceiptViewModel({
         run: fullMonthRun,
         employee: FAKE_EMPLOYEE,
@@ -471,12 +472,10 @@ describe('buildReceiptViewModel', () => {
       });
 
       const [comunes, desempleo, mei] = vm.deduccionesDesglose;
-      // A naive independent multiplyByRatio(97000, 470*30, 300000) rounds to
-      // 4559 cents, which together with desempleo (1504) + mei (146) sums to
-      // 6209 -- ONE CENT more than the persisted 6208. The actual
-      // "Contingencias comunes" row absorbs the residual instead (4558), so
-      // the column foots exactly.
-      expect(comunes?.cuota).toBe(`45,58${NBSP}€`);
+      // Each row is multiplyByRatio(97000, rate*30, 300000). The superseded
+      // single rounding gave a total of 62,08 and left contingencias comunes
+      // as the residual 45,58, a figure 4,70 % x 970,00 does not produce.
+      expect(comunes?.cuota).toBe(`45,59${NBSP}€`);
       expect(desempleo?.cuota).toBe(`15,04${NBSP}€`);
       expect(mei?.cuota).toBe(`1,46${NBSP}€`);
     });
@@ -492,9 +491,9 @@ describe('buildReceiptViewModel', () => {
       });
 
       expect(vm.totalDevengos).toBe(`900,00${NBSP}€`);
-      expect(vm.totalDeducciones).toBe(`62,08${NBSP}€`);
-      expect(vm.liquidoTotal).toBe(`837,92${NBSP}€`);
-      expect(fullMonthRun.netCents).toBe(cents(90000 - 6208));
+      expect(vm.totalDeducciones).toBe(`62,09${NBSP}€`);
+      expect(vm.liquidoTotal).toBe(`837,91${NBSP}€`);
+      expect(fullMonthRun.netCents).toBe(cents(90000 - 6209));
     });
 
     it('ratesConfig=null degrades to an empty breakdown, no crash (mirrors Scenario 10 NULL-safety)', () => {
@@ -509,7 +508,7 @@ describe('buildReceiptViewModel', () => {
 
       expect(vm.deduccionesDesglose).toEqual([]);
       expect(vm.deducciones).toEqual([
-        { label: 'Cuota Seguridad Social (persona trabajadora)', amount: `62,08${NBSP}€` },
+        { label: 'Cuota Seguridad Social (persona trabajadora)', amount: `62,09${NBSP}€` },
       ]);
     });
   });
@@ -654,12 +653,12 @@ describe('buildReceiptViewModel', () => {
       daysWorked: 30,
       daysInMonth: 30,
     };
-    // G-800: retribución 933,33 -> tramo 5 -> base 970,00; worker cuota 6,40 % = 62,08.
+    // G-800: retribución 933,33 -> tramo 5 -> base 970,00; worker cuota 45,59 + 15,04 + 1,46 = 62,09.
     const runG800FullMonth: PayrollRun = {
       ...runG1221FullMonth,
       grossCents: cents(80000),
-      ssDeductionCents: cents(6208),
-      netCents: cents(80000 - 6208),
+      ssDeductionCents: cents(6209),
+      netCents: cents(80000 - 6209),
     };
     // G-1221 prorated 9/30 (real month 31 days): worker cuota 27,35.
     const runG1221Partial9: PayrollRun = {
@@ -681,6 +680,36 @@ describe('buildReceiptViewModel', () => {
         ratesConfig,
         employerSignatureBase64: null,
       }).empleadorCotizacion;
+
+    describe('runs saved before per-row worker rounding still verify (bases 1.424,50 full month and 9/30)', () => {
+      // Anchored as the engine persisted them; the employee now earns the
+      // half-time salary, so only the anchors can make these verify.
+      const employeeHalfTime: Employee = { ...FAKE_EMPLOYEE, baseGrossCents: cents(66171) };
+      const anchored = (run: PayrollRun, employerTotalEfectivoCents: number): PayrollRun => ({
+        ...run,
+        baseCotizacionCents: cents(142450),
+        contractType: 'INDEFINIDO',
+        employerTotalEfectivoCents: cents(employerTotalEfectivoCents),
+      });
+
+      it.each([
+        ['full month', anchored(runG1221FullMonth, 31723), [eur('66,95'), eur('22,08'), eur('2,14')], eur('91,17')],
+        ['9/30 días', anchored(runG1221Partial9, 9517), [eur('20,09'), eur('6,62'), eur('0,64')], eur('27,35')],
+      ])('%s: no drift, the employer figures print and the worker rows foot to the persisted cuota', (_label, run, rows, total) => {
+        const vm = buildReceiptViewModel({
+          run,
+          employee: employeeHalfTime,
+          employer: FAKE_EMPLOYER,
+          issuedOnIso: '2026-12-08',
+          ratesConfig: RATES_2026,
+          employerSignatureBase64: null,
+        });
+
+        expect(vm.empleadorCotizacion.kind).toBe('figures');
+        expect(vm.deduccionesDesglose.map((row) => row.cuota)).toEqual(rows);
+        expect(vm.totalDeducciones).toBe(total);
+      });
+    });
 
     describe('with verified figures', () => {
       it('renders the golden vector in display order with labels, tipos and cuotas (D3.1, V1.1)', () => {
@@ -859,7 +888,7 @@ describe('buildReceiptViewModel', () => {
       });
 
       it('flags drift across a tramo and shows a note instead of any figure (V4.2, V5.2)', () => {
-        // The run was created from G-800 (cuota 62,08); the employee is then
+        // The run was created from G-800 (cuota 62,09); the employee is then
         // edited to G-1221, whose current worker cuota is 91,17.
         const block = build(runG800FullMonth, employeeG1221);
 
@@ -1181,13 +1210,13 @@ describe('buildReceiptViewModel', () => {
           // columns existed (`baseCotizacionCents` null) plus an ordinary rise.
           // The base follows the EMPLOYEE: 4.500,00 -> retribución 5.250,00 ->
           // capped at the tope, 5.101,20. Desempleo 79,07 and MEI 7,65 from
-          // that base against the period's persisted 62,08 used to leave
-          // contingencias comunes at -24,64.
+          // that base against the period's persisted 62,09 used to leave
+          // contingencias comunes at -24,63.
           const raisedAboveTope: Employee = { ...FAKE_EMPLOYEE, baseGrossCents: cents(450000) };
           const receipt = vm(runG800FullMonth, raisedAboveTope);
 
           expect(reasonOf(receipt)).toBe('base_drifted');
-          expectWithheld(receipt, eur('62,08'));
+          expectWithheld(receipt, eur('62,09'));
         });
 
         it('never prints a negative row on a run whose worker cuota verifies, at any day count', () => {
@@ -1399,7 +1428,7 @@ describe('buildReceiptViewModel', () => {
         'La base de cotización de este período coincide con el tope máximo de cotización, por lo que no es posible determinar si corresponde a la retribución mensual íntegra y no se desglosa.';
 
       // Anchored runs whose worker cuota is consistent with the anchored base
-      // (INDEFINIDO, full month: 6,40 % of the base), so each one verifies.
+      // (INDEFINIDO, full month: the three rows at 4,70 / 1,55 / 0,15 % of the base), so each one verifies.
       const anchoredAt = (baseCents: number, ssDeductionCents: number): PayrollRun => ({
         ...runG1221FullMonth,
         baseCotizacionCents: cents(baseCents),
@@ -1408,8 +1437,8 @@ describe('buildReceiptViewModel', () => {
         netCents: cents(122100 - ssDeductionCents),
       });
       const runBase142450 = anchoredAt(142450, 9117);
-      const runBase115100 = anchoredAt(115100, 7366); // 6,40 % x 1.151,00 = 73,664 -> 73,66
-      const runBase510120 = anchoredAt(510120, 32648); // 6,40 % x 5.101,20 = 326,4768 -> 326,48
+      const runBase115100 = anchoredAt(115100, 7367); // 54,10 + 17,84 + 1,73 = 73,67, rows rounded one by one
+      const runBase510120 = anchoredAt(510120, 32648); // 239,76 + 79,07 + 7,65 = 326,48
 
       const baseOf = (run: PayrollRun, employee: Employee, ratesConfig: RatesConfig | null = RATES_2026) => {
         const block = build(run, employee, ratesConfig);

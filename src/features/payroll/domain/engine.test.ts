@@ -318,11 +318,22 @@ describe('resolveExtraPayCents', () => {
   });
 });
 
+describe('calculatePayrollRun: half-time salary 661,71 (official Import@ss figures)', () => {
+  it('a full month gives gross 661,71, worker 50,25, net 611,46 and employer 174,83 on base 785,00', () => {
+    const result = calculatePayrollRun(baseInput({ baseGrossCents: cents(66171), periodMonth: 10 }));
+    expect(result.grossCents).toBe(cents(66171));
+    expect(result.baseCotizacionCents).toBe(cents(78500));
+    expect(result.ssDeductionCents).toBe(cents(5025));
+    expect(result.netCents).toBe(cents(61146));
+    expect(result.employerTotalEfectivoCents).toBe(cents(17483));
+  });
+});
+
 describe('calculatePayrollRun', () => {
   it('full month, no proration: SS is computed (not manually entered), net = gross - ss exactly', () => {
     const result = calculatePayrollRun(baseInput({ periodMonth: 7, altaDate: null, bajaDate: null }));
     // retribución = 90000*14/12 = 105000 -> tramo 5 (877,01-1.061,00) -> base 97000; INDEFINIDO 6,40%.
-    const expectedSs = cents(6208);
+    const expectedSs = cents(6209);
     expect(result.grossCents).toBe(FAKE_BASE_GROSS);
     expect(result.ssDeductionCents).toBe(expectedSs);
     expect(result.netCents).toBe(cents(FAKE_BASE_GROSS - expectedSs));
