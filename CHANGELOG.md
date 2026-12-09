@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.0](https://github.com/vaayroon/domestic-payroll-mobile/compare/v1.0.1...v1.1.0) (2026-12-09)
+
+
+### Features
+
+* **payroll:** salary periods with effective dates ([#42](https://github.com/vaayroon/domestic-payroll-mobile/issues/42)) ([c1b6658](https://github.com/vaayroon/domestic-payroll-mobile/commit/c1b665861819abab9086717c169395d6395b45ee))
+
 ## [1.0.1](https://github.com/vaayroon/domestic-payroll-mobile/compare/v1.0.0...v1.0.1) (2026-12-04)
 
 
