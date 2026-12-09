@@ -24,7 +24,58 @@ export const employees: Catalog<typeof es> = {
       read_failed: 'Could not load the employee.',
     },
   },
+  salaryHistory: {
+    intro:
+      'Each salary change applies from its effective date. Saved payrolls do not change; new ones use the salary in force on each date.',
+    loading: 'Loading…',
+    initial: 'From the start',
+    from: 'From {{date}}',
+    perMonth: '{{amount}}/month',
+    jornada: {
+      COMPLETA: 'Full time',
+      PARCIAL: 'Part time',
+    },
+    weeklyHours: '{{hours}} h/week',
+    initialHint: 'The initial salary is corrected from the employee details.',
+    remove: 'Delete',
+    newChange: 'New salary change',
+    labels: {
+      effectiveFrom: 'Effective date',
+      baseGross: 'Gross monthly salary',
+      jornada: 'Working time (optional)',
+      weeklyHours: 'Weekly hours (optional)',
+    },
+    placeholders: {
+      baseGross: '900,00',
+      weeklyHours: '20',
+    },
+    jornadaNone: 'Not specified',
+    submit: 'Save change',
+    saving: 'Saving…',
+    errors: {
+      read_failed: 'Could not load the salary history.',
+      save_failed: 'Could not save: {{detail}}',
+      remove_failed: 'Could not delete: {{detail}}',
+    },
+    formErrors: {
+      effectiveFrom: {
+        invalid_date: 'Enter a valid date ({{hint}}).',
+        duplicate: 'There is already a salary change on that date.',
+      },
+      baseGross: {
+        empty: 'Enter the gross salary.',
+        not_a_number: 'Enter a valid number (e.g. 900 or 900,50).',
+        negative: 'The amount cannot be negative.',
+        too_many_decimals: 'Use at most two decimals.',
+        not_positive: 'The gross salary must be greater than zero.',
+      },
+      weeklyHours: {
+        invalid: 'Enter the weekly hours (e.g. 20 or 22,5).',
+      },
+    },
+  },
   form: {
+    salaryHistoryLink: 'Salary history',
     submitCreate: 'Save',
     submitEdit: 'Save changes',
     saving: 'Saving…',
@@ -59,6 +110,8 @@ export const employees: Catalog<typeof es> = {
       auto: 'Automatic name',
     },
     helpers: {
+      baseGrossEdit:
+        'This amount corrects the salary in force. For a change with an effective date (for example, reduced working hours), use the salary history.',
       grupoCotizacion:
         'Under the Special Regime for Household Employees the Tesorería General (Social Security) does not usually assign a grupo de cotización (contribution group): leaving it blank is normal. Fill it in only if it appears in your Social Security paperwork.',
       receiptEncryption:

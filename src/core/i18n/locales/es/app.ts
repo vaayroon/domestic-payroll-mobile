@@ -15,5 +15,6 @@ export const app = {
     reminder: 'Recordatorio mensual',
     signature: 'Firma',
     receiptFileName: 'Nombre del archivo',
+    salaryHistory: 'Historial de salarios',
   },
 } as const;

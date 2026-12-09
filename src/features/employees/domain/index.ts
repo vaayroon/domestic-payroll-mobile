@@ -7,3 +7,5 @@ export * from './validateEmployeeForm';
 export * from './useEmployees';
 export * from './useEmployee';
 export * from './useEmployeeForm';
+export * from './validateSalaryChange';
+export * from './useSalaryHistory';

@@ -96,6 +96,10 @@ function AppStack() {
         options={{ presentation: 'modal', title: t(($) => $.app.titles.editEmployee) }}
       />
       <Stack.Screen
+        name="employees/[id]/salary"
+        options={{ presentation: 'modal', title: t(($) => $.app.titles.salaryHistory) }}
+      />
+      <Stack.Screen
         name="payroll/new"
         options={{ presentation: 'modal', title: t(($) => $.app.titles.newPayroll) }}
       />

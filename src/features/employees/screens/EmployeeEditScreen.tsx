@@ -81,6 +81,7 @@ function EmployeeEditForm({ employee }: { employee: Employee }) {
       saving={saving}
       saveError={saveError}
       submitLabel={t(($) => $.employees.form.submitEdit)}
+      onOpenSalaryHistory={() => router.push(`/employees/${employee.id}/salary`)}
     />
   );
 }

@@ -382,3 +382,25 @@ describe('EmployeeForm', () => {
     expect(String(banner.props.children)).toContain('disk full');
   });
 });
+
+describe('EmployeeForm: salary history link (S4)', () => {
+  it('without the edit-only callback there is no link and no helper (create form unchanged)', async () => {
+    const renderer = await renderForm(baseProps);
+
+    expect(renderer.root.findAllByProps({ testID: 'employee-form-salary-history' })).toHaveLength(0);
+  });
+
+  it('on the edit form, explains the salary field and opens the history', async () => {
+    const onOpenSalaryHistory = jest.fn();
+    const renderer = await renderForm({ ...baseProps, onOpenSalaryHistory });
+
+    const texts = renderer.root.findAllByType(Text).map((node) => node.props.children);
+    expect(texts).toContainEqual(
+      'Este importe corrige el salario vigente. Para un cambio con fecha de efecto (por ejemplo, una reducción de jornada), usa el historial de salarios.',
+    );
+    await act(async () => {
+      renderer.root.findByProps({ testID: 'employee-form-salary-history' }).props.onPress();
+    });
+    expect(onOpenSalaryHistory).toHaveBeenCalledTimes(1);
+  });
+});
