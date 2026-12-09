@@ -140,8 +140,12 @@ function buildDevengos(run: PayrollRun): ReceiptLineItem[] {
       ? salary.map((segment) => ({ label: `${SALARIO_BASE} ${byDay(segment)} ${salaryNote(segment)}`, amount: formatEuros(segment.amountCents) }))
       : [single[0] as ReceiptLineItem];
 
+  // No paga extra (EXCLUDE, or nothing accrued): no extra line at all, as before.
+  if (run.extraCents === 0) {
+    return salaryLines;
+  }
   if (extra.length <= 1) {
-    return run.extraCents > 0 ? [...salaryLines, single[1] as ReceiptLineItem] : salaryLines;
+    return [...salaryLines, single[1] as ReceiptLineItem];
   }
 
   const accruesOverSemester = extra.some((segment) => !isInsideRunMonth(run, segment.startIso) || !isInsideRunMonth(run, segment.endIso));

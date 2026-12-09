@@ -215,7 +215,17 @@ describe('usePayrollRunForm', () => {
       contractType: FAKE_EMPLOYEE.contractType,
       employerTotalEfectivoCents: cents(21603),
       // One salary stretch for the whole month, no paga extra (EXCLUDE).
-      segments: [{ kind: 'SALARIO', ...harness.current.preview?.salarySegments[0] }],
+      segments: [
+        {
+          kind: 'SALARIO',
+          startIso: harness.current.periodStartDate,
+          endIso: harness.current.periodEndDate,
+          days: 30,
+          divisor: 30,
+          baseGrossCents: cents(90000),
+          amountCents: cents(90000),
+        },
+      ],
     });
     expect(harness.current.error).toBeNull();
   });

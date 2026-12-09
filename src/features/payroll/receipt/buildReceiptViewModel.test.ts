@@ -1700,6 +1700,25 @@ describe('buildReceiptViewModel: devengos with more than one salary period (S6)'
     expect(withLines).not.toEqual(totalsOnly);
   });
 
+  it('a run without paga extra never prints a paga extra line, even with zero-amount extra stretches', () => {
+    const noExtra: PayrollRun = {
+      ...december,
+      grossCents: cents(61050 + 33086),
+      extraCents: cents(0),
+      segments: [
+        { kind: 'SALARIO', startIso: '2026-10-01', endIso: '2026-10-15', days: 15, divisor: 30, baseGrossCents: cents(122100), amountCents: cents(61050) },
+        { kind: 'SALARIO', startIso: '2026-10-16', endIso: '2026-10-31', days: 15, divisor: 30, baseGrossCents: cents(66171), amountCents: cents(33086) },
+        { kind: 'PAGA_EXTRA', startIso: '2026-10-01', endIso: '2026-10-15', days: 0, divisor: 180, baseGrossCents: cents(122100), amountCents: cents(0) },
+        { kind: 'PAGA_EXTRA', startIso: '2026-10-16', endIso: '2026-10-31', days: 0, divisor: 180, baseGrossCents: cents(66171), amountCents: cents(0) },
+      ],
+    };
+
+    expect(devengosOf(noExtra).devengos.map((line) => line.label)).toEqual([
+      'Salario base del día 1 al 15 (15 días × 1221,00\u00a0€/30)',
+      'Salario base del día 16 al 31 (15 días × 661,71\u00a0€/30)',
+    ]);
+  });
+
   it('segments that do not add up to the saved totals are ignored: the run prints its totals only', () => {
     const tampered: PayrollRun = { ...december, extraCents: cents(98079), grossCents: cents(164250) };
 
