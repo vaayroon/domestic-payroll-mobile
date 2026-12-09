@@ -1646,8 +1646,8 @@ describe('buildReceiptViewModel: devengos with more than one salary period (S6)'
 
     expect(vm.devengos).toEqual([
       { label: 'Salario base', amount: `661,71${NBSP}€` },
-      { label: `Paga extraordinaria del 23/07/2026 al 30/11/2026 (salario 1221,00${NBSP}€/mes)`, amount: `869,30${NBSP}€` },
-      { label: `Paga extraordinaria del 01/12/2026 al 31/12/2026 (salario 661,71${NBSP}€/mes)`, amount: `111,48${NBSP}€` },
+      { label: `Paga extraordinaria del 23/07/2026 al 30/11/2026 (131 días × 1221,00${NBSP}€/184)`, amount: `869,30${NBSP}€` },
+      { label: `Paga extraordinaria del 01/12/2026 al 31/12/2026 (31 días × 661,71${NBSP}€/184)`, amount: `111,48${NBSP}€` },
     ]);
     expect(vm.totalDevengos).toBe(`1642,49${NBSP}€`);
     expect(vm.liquidoTotal).toBe(`1592,24${NBSP}€`);
@@ -1669,10 +1669,10 @@ describe('buildReceiptViewModel: devengos with more than one salary period (S6)'
     };
 
     expect(devengosOf(october).devengos).toEqual([
-      { label: `Salario base del día 1 al 15 (salario 1221,00${NBSP}€/mes)`, amount: `610,50${NBSP}€` },
-      { label: `Salario base del día 16 al 31 (salario 661,71${NBSP}€/mes)`, amount: `330,86${NBSP}€` },
-      { label: `Prorrata pagas extraordinarias del día 1 al 15 (salario 1221,00${NBSP}€/mes)`, amount: `101,75${NBSP}€` },
-      { label: `Prorrata pagas extraordinarias del día 16 al 31 (salario 661,71${NBSP}€/mes)`, amount: `18,38${NBSP}€` },
+      { label: `Salario base del día 1 al 15 (15 días × 1221,00${NBSP}€/30)`, amount: `610,50${NBSP}€` },
+      { label: `Salario base del día 16 al 31 (15 días × 661,71${NBSP}€/30)`, amount: `330,86${NBSP}€` },
+      { label: `Prorrata pagas extraordinarias del día 1 al 15 (15 días × 1221,00${NBSP}€/180)`, amount: `101,75${NBSP}€` },
+      { label: `Prorrata pagas extraordinarias del día 16 al 31 (15 días × 661,71${NBSP}€/180)`, amount: `18,38${NBSP}€` },
     ]);
   });
 
@@ -1690,6 +1690,14 @@ describe('buildReceiptViewModel: devengos with more than one salary period (S6)'
       { label: 'Salario base', amount: `900,00${NBSP}€` },
       { label: 'Prorrata pagas extraordinarias', amount: `150,00${NBSP}€` },
     ]);
+  });
+
+  it('the segments change only the devengos lines: every other receipt figure is the same as without them', () => {
+    const { devengos: withLines, ...withSegments } = devengosOf(december);
+    const { devengos: totalsOnly, ...withoutSegments } = devengosOf({ ...december, segments: null });
+
+    expect(withSegments).toEqual(withoutSegments);
+    expect(withLines).not.toEqual(totalsOnly);
   });
 
   it('segments that do not add up to the saved totals are ignored: the run prints its totals only', () => {

@@ -996,8 +996,8 @@ describe('buildReceiptHtml: devengos with more than one salary period (S6)', () 
   it('prints every stretch as its own devengos row, in order', () => {
     const lines = [
       { label: 'Salario base', amount: '661,71 €' },
-      { label: 'Paga extraordinaria del 23/07/2026 al 30/11/2026 (salario 1221,00 €/mes)', amount: '869,30 €' },
-      { label: 'Paga extraordinaria del 01/12/2026 al 31/12/2026 (salario 661,71 €/mes)', amount: '111,48 €' },
+      { label: 'Paga extraordinaria del 23/07/2026 al 30/11/2026 (131 días × 1221,00 €/184)', amount: '869,30 €' },
+      { label: 'Paga extraordinaria del 01/12/2026 al 31/12/2026 (31 días × 661,71 €/184)', amount: '111,48 €' },
     ];
     const html = buildReceiptHtml({ ...FAKE_VIEW_MODEL, devengos: lines, totalDevengos: '1642,49 €' });
 

@@ -102,8 +102,9 @@ function isInsideRunMonth(run: PayrollRun, iso: string): boolean {
  * printed, `Salario base` and `Prorrata pagas extraordinarias` (the second only
  * when there is any extra). Only when the run's salary or paga extra spans
  * more than one salary period does that devengo get one line per stretch,
- * naming its dates and the salary in force, so the reader can redo each
- * amount; the totals below the lines stay as they are.
+ * naming its dates and its formula (days x monthly salary in force / divisor),
+ * so the reader can redo each amount; the totals below the lines stay as they
+ * are.
  *
  * Stretches inside the run month are named by day ("del día 1 al 15"); a paga
  * extra paid in the month accrues over the semester, so its stretches carry
@@ -128,7 +129,10 @@ function buildDevengos(run: PayrollRun): ReceiptLineItem[] {
     return single;
   }
 
-  const salaryNote = (segment: PayrollRunSegment): string => `(salario ${formatEuros(segment.baseGrossCents)}/mes)`;
+  // The amount's own formula, so the reader can redo it: a full month counts
+  // 30 days whatever its length, so "del día 16 al 31" may pay 15 days.
+  const salaryNote = (segment: PayrollRunSegment): string =>
+    `(${segment.days} días × ${formatEuros(segment.baseGrossCents)}/${segment.divisor})`;
   const byDay = (segment: PayrollRunSegment): string => `del día ${dayOfMonth(segment.startIso)} al ${dayOfMonth(segment.endIso)}`;
 
   const salaryLines: ReceiptLineItem[] =
