@@ -69,7 +69,8 @@ export const employees = sqliteTable(
  * `employees.base_gross_cents` is kept as a read-only MIRROR of the latest
  * period. Triggers written by hand in migration 0012 maintain it and create
  * the initial period on every employee insert, so the invariant holds per
- * statement without an application transaction. See that migration's SQL.
+ * statement without an application transaction. See that migration's SQL,
+ * which also explains why a later rebuild of `employees` must recreate them.
  */
 export const salaryPeriods = sqliteTable(
   'salary_periods',

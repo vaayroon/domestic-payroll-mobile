@@ -117,6 +117,16 @@ describe('migration 0012: salary periods', () => {
       ]);
     });
 
+    it('recomputes both mirrors when a period moves to another employee', () => {
+      insertEmployee(db, 'employee-b', 90000);
+      insertPeriod(db, 'p-dec', 'employee-a', '2026-12-01', 66171);
+
+      db.prepare("UPDATE salary_periods SET employee_id = 'employee-b' WHERE id = 'p-dec'").run();
+
+      expect(mirrorOf(db, 'employee-a')).toBe(122100);
+      expect(mirrorOf(db, 'employee-b')).toBe(66171);
+    });
+
     it('deletes the periods with the employee, with PRAGMA foreign_keys off as on the device', () => {
       insertPeriod(db, 'p-dec', 'employee-a', '2026-12-01', 66171);
       expect(db.prepare('PRAGMA foreign_keys').get()).toEqual({ foreign_keys: 0 });

@@ -11,6 +11,10 @@ CREATE TABLE `salary_periods` (
 --> statement-breakpoint
 CREATE UNIQUE INDEX `salary_periods_employee_effective_unique` ON `salary_periods` (`employee_id`,`effective_from`);--> statement-breakpoint
 -- Hand-written below this line (drizzle-kit does not model data moves or triggers).
+-- WARNING for later migrations: a drizzle-kit rebuild of `employees` (copy to
+-- __new_employees, DROP, rename) fails on the triggers below and drops the two
+-- triggers ON `employees`. Such a migration must drop these triggers first and
+-- recreate all of them afterwards, by hand.
 -- Backfill: every existing employee's current salary becomes its initial period
 -- (effective_from NULL = in force since the start of the employment).
 INSERT INTO `salary_periods` (`id`, `employee_id`, `effective_from`, `base_gross_cents`, `jornada`, `weekly_minutes`, `created_at`)
@@ -61,12 +65,15 @@ BEGIN
   ) WHERE `id` = NEW.`employee_id`;
 END;
 --> statement-breakpoint
+-- Both the old and the new employee: a period moved to another employee
+-- changes the latest period of each. Moving an employee's only period leaves
+-- it with none, and the NOT NULL mirror then aborts the statement.
 CREATE TRIGGER `salary_periods_mirror_after_update` AFTER UPDATE ON `salary_periods`
 BEGIN
   UPDATE `employees` SET `base_gross_cents` = (
-    SELECT `base_gross_cents` FROM `salary_periods` WHERE `employee_id` = NEW.`employee_id`
-    ORDER BY COALESCE(`effective_from`, '') DESC LIMIT 1
-  ) WHERE `id` = NEW.`employee_id`;
+    SELECT `sp`.`base_gross_cents` FROM `salary_periods` AS `sp` WHERE `sp`.`employee_id` = `employees`.`id`
+    ORDER BY COALESCE(`sp`.`effective_from`, '') DESC LIMIT 1
+  ) WHERE `id` IN (OLD.`employee_id`, NEW.`employee_id`);
 END;
 --> statement-breakpoint
 CREATE TRIGGER `salary_periods_mirror_after_delete` AFTER DELETE ON `salary_periods`
